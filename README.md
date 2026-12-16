@@ -4,6 +4,14 @@ LIA is expstudios experimental PI engine built around **NTOC (No Training, Only 
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
 
+## Cofriend app downloads
+
+- [Cofriend 1.1.1 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.1.1-windows) — download and extract the ZIP, then open Cofriend.
+- [Cofriend 1.1.1 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.1.1-android) — download and open the APK.
+
+The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The Android package built and installed on an emulator, where the launch check lost its connection. These app downloads use the full template library and an earlier engine snapshot than the Python starter.
+
+
 ## Start talking to LIA
 
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:

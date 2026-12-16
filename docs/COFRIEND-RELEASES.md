@@ -10,3 +10,6 @@ To distribute the app publicly, create a separate GitHub release for each platfo
 | Android | `cofriend-1.1.0-android.apk` | Open the APK and follow Android’s direct installation prompts. |
 
 Use the ZIP and APK from the native app build. Keep the public LIA source tag and app releases separate. GitHub’s automatically generated source archives for a release in this repository contain this public engine tree. The app builds live in their own build repository.
+
+
+Cofriend 1.1.1 is the latest available built app version. Its public release assets are copied from the original build and verified against the source release SHA-256 digests. The later LIA starter includes additional contextual follow-up fixes. Android emulator launch verification remains incomplete.
