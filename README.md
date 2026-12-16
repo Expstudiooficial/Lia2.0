@@ -1,2 +1,52 @@
-# Lia2.0
-LIA!  nothing here rn if you see this lia isnt ready to be publshed yet :)
+# LIA 2.0 · PI Starter
+
+LIA is Andrej’s experimental PI engine built around **NTOC (No Training, Only Code)**. It uses inspectable Python procedures, a knowledge graph, templates and explicit conversation state. Run it on a CPU with Python’s standard library. It does not need model weights, a GPU or a hosted inference account.
+
+This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
+
+## Start talking to LIA
+
+Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
+
+```console
+python -m pip install lia_pi-2.0.0a2-py3-none-any.whl
+python -m lia
+```
+
+You can ask one question from a terminal as well:
+
+```console
+python -m lia "Which countries border both Italy and Germany?"
+python -m lia --reasoning "Write Python code to count words in a string"
+```
+
+In chat, type `/why` to inspect the last reply or `/quit` to exit. To persist conversations and saved notes, start with `python -m lia --db lia.db`. Ordinary inference is local. The explicit `/web <query>` command sends that query to Wikipedia. Set `COFRIEND_BRAVE_API_KEY` to use Brave Search. `/web --deep <query>` considers more results. `/web --recent <query>` uses Brave’s last-month filter.
+
+## Work with the source
+
+```console
+git clone https://github.com/Expstudiooficial/Lia2.0.git
+cd Lia2.0
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
+
+The library exposes the same engine used by the terminal client:
+
+```python
+from lia import LiaEngine
+
+engine = LiaEngine()
+try:
+    chat = engine.memory.create_conversation("Example")
+    engine.respond("My keys are in the blue pouch", conversation_id=chat)
+    answer = engine.respond("Where are my keys?", conversation_id=chat)
+    print(answer.text)
+    print("\n".join(answer.trace))
+finally:
+    engine.close()
+```
+
+Try supported tasks such as graph questions, revised deadlines, changing item locations, word counting and simple Python list operations. The work is alpha quality. The starter data has limited coverage, so unrelated answers and missed phrasing remain possible. The test suite checks named behaviors in this public edition.
+
+Read [the NTOC and PI specification](NTOC.md) for the architecture. See [Cofriend downloads and release packaging](docs/COFRIEND-RELEASES.md) for the desktop and Android app. The public source is licensed under [GNU GPLv3](LICENSE).
