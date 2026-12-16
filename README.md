@@ -1,6 +1,6 @@
 # LIA 2.0 · PI Starter
 
-LIA is Andrej’s experimental PI engine built around **NTOC (No Training, Only Code)**. It uses inspectable Python procedures, a knowledge graph, templates and explicit conversation state. Run it on a CPU with Python’s standard library. It does not need model weights, a GPU or a hosted inference account.
+LIA is expstudios experimental PI engine built around **NTOC (No Training, Only Code)**. It uses inspectable Python procedures, a knowledge graph, templates and explicit conversation state. Run it on a CPU with Python’s standard library. It does not need model weights, a GPU or a hosted inference account.
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
 
