@@ -128,6 +128,7 @@ def _social_turn(q, previous):
     # Keep clause boundaries: a compliment after a question is not its topic.
     lead = re.split(r"[?!;]", q, maxsplit=1)[0].strip()
     lead = re.sub(r"[, ]+lia$", "", lead)
+    lead = " ".join(lead.replace(",", " ").split())
     if re.match(r"^(?:(?:do you know|can you tell me) )?how (?:much |far )?(?:better|smarter|different) (?:you are|you got|you.ve become|your answers are)\b", lead) or re.match(
             r"^(?:have|did|are) (?:you|your (?:answers|replies)) (?:gotten |become |get |improved |getting )?(?:better|smarter|improve|improved)\b", lead):
         return ("My recent updates improved things like remembering details within a chat and following up on Python requests. "
@@ -158,7 +159,7 @@ def _social_turn(q, previous):
         if previous == "code_invite" and lead in {"yes", "yeah", "sure", "let's do it"}:
             return (Recipe("count").render(), "how_to_code", "en", Recipe("count"))
     if re.fullmatch(r"(?:(?:thats|that's|it.s) (?:ok|okay)[, ]+)?you (?:dont understand|don't understand|didn.t understand|missed (?:my|the) point|misunderstood(?: me)?)", lead):
-        return ("I may have misread your last message. What part should I take another look at?", "smalltalk", "en", None)
+        return ("I may have misread your last message. What part should I take another look at?", "smalltalk", "en", previous)
     if re.search(r"\b(fun|something)\b", lead) and re.search(r"\b(?:indoors?|stuck inside|at home)\b", lead) and re.search(r"\b(?:free|costs? nothing|no money)\b", lead):
         return ("Try an indoor scavenger hunt: pick a color and find five things in that shade. Then see if you can find something that matches two of them. No supplies needed.", "smalltalk", "en", None)
     return None
