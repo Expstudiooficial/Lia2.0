@@ -124,6 +124,7 @@ def coding(q, previous):
 
 
 def _social_turn(q, previous):
+    from .explanations import TIDES
     # Keep clause boundaries: a compliment after a question is not its topic.
     lead = re.split(r"[?!;]", q, maxsplit=1)[0].strip()
     lead = re.sub(r"[, ]+lia$", "", lead)
@@ -135,18 +136,18 @@ def _social_turn(q, previous):
         if re.search(r"\bcode|\bcoding", lead) and "explor" not in lead:
             return ("Let's code. We could build a tiny word counter. Want to try it in Python?", "smalltalk", "en", "code_invite")
         if "explor" in lead and not re.search(r"\bcod(?:e|ing)\b", lead):
-            return ("Let's explore. Here's a question to start: why do many coasts get two high tides in a day?", "smalltalk", "en", None)
+            return ("Let's explore. Here's a question to start: why do many coasts get two high tides in a day?", "smalltalk", "en", TIDES)
         return ("I'm up for either. We can explore why tides happen or build a tiny Python word counter. Which sounds better?", "smalltalk", "en", "activity_choice")
     if isinstance(previous, str) and previous in {"activity_choice", "code_invite"}:
         if lead in {"code", "coding", "let's code", "lets code", "python"}:
             return ("Let's build a word counter. Give me a sentence to use as an example, or ask me to write the Python function.", "smalltalk", "en", "code_invite")
         if lead in {"explore", "exploring", "let's explore", "lets explore"}:
-            return ("Let's start with tides. The Moon's gravity helps make the sea rise and fall. Want to know why many coasts see two high tides?", "smalltalk", "en", None)
+            return ("Let's start with tides. The Moon's gravity helps make the sea rise and fall. Want to know why many coasts see two high tides?", "smalltalk", "en", TIDES)
         if previous == "code_invite" and lead in {"yes", "yeah", "sure", "let's do it"}:
             return (Recipe("count").render(), "how_to_code", "en", Recipe("count"))
     if re.fullmatch(r"(?:(?:thats|that's|it.s) (?:ok|okay)[, ]+)?you (?:dont understand|don't understand|didn.t understand|missed (?:my|the) point|misunderstood(?: me)?)", lead):
         return ("I may have misread your last message. What part should I take another look at?", "smalltalk", "en", None)
-    if re.search(r"\b(fun|something)\b", lead) and re.search(r"\bindoors?\b", lead) and re.search(r"\b(?:free|costs? nothing|no money)\b", lead):
+    if re.search(r"\b(fun|something)\b", lead) and re.search(r"\b(?:indoors?|stuck inside|at home)\b", lead) and re.search(r"\b(?:free|costs? nothing|no money)\b", lead):
         return ("Try an indoor scavenger hunt: pick a color and find five things in that shade. Then see if you can find something that matches two of them. No supplies needed.", "smalltalk", "en", None)
     return None
 
@@ -179,6 +180,19 @@ def plan_turn(message, context):
         meaning = slang_meaning(term)
         if meaning:
             return f'"{term}" means {meaning}.', "what_is", "en", None
+    if re.match(r"^(?:(?:what|which meal) (?:can|could|should) (?:i|we) (?:cook|make)|(?:can|could) you help me (?:cook|make))\b", q) and " with " in q:
+        ingredients = set(q.rsplit(" with ", 1)[1].split())
+        if "lentils" in ingredients and ingredients & {"tomato", "tomatoes"}:
+            reply = ("Make a simple lentil and tomato stew. Simmer dried lentils in water until tender, "
+                     "then add chopped tomatoes and simmer until they soften. If the lentils are already cooked, "
+                     "add them with the tomatoes and heat through. Season with what you have.")
+        elif {"beans", "rice"} <= ingredients:
+            reply = ("Make a rice and bean bowl. Cook the rice according to its package, then stir in drained "
+                     "canned beans and heat through. If both are already cooked, you can reheat them together "
+                     "in a microwave-safe bowl. Add seasoning or sauce if you have any.")
+        else:
+            reply = "I don't have a reliable recipe for that combination yet. What cooking equipment do you have, and which ingredients are already cooked?"
+        return reply, "smalltalk", "en", None
     if re.match(r"^how much .+\bshould (?:i|we) (?:add|use|pay|buy)\b", q):
         return ("What are you trying to make or do, and how much are you starting with?",
                 "smalltalk", "en", None)

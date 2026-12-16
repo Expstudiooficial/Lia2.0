@@ -40,7 +40,15 @@ _LESSONS = {
 }
 
 
+TIDES = _LESSONS["tides"]
+
+
 def explain_turn(q, previous):
+    if (re.match(r"^why\b", q)
+            and re.search(r"\b(?:two|2)\b", q)
+            and (re.search(r"\bhigh tides\b", q) or previous == TIDES)
+            and re.search(r"\b(day|daily|tides)\b", q)):
+        return TIDES.followup, TIDES
     if isinstance(previous, Lesson):
         if re.fullmatch(r'(?:(?:can you |could you |please )?(?:show|give)(?: me)?(?: a| an)?(?: tiny| small| simple| another)? examples?|example)', q):
             return previous.example, previous
