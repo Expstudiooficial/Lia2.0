@@ -4908,9 +4908,11 @@ class LiaEngine:
                 concept = ""
                 facts = []
                 rendered = text
-            elif _slang and (len(_concept_words) <= 1 or _taught
-                           or all(slang_meaning(w, lang)
-                                  for w in _concept_words)):
+            elif _slang and (
+                    intent.name == "what_is"
+                    or normalize(message).strip(" .!?") == normalize(_slang_word)
+                ) and (len(_concept_words) == 1 or all(
+                    slang_meaning(w, lang) for w in _concept_words)):
                 text = {
                     "sk": f"„{_slang_word}“ znamená {_slang}.",
                     "cs": f"„{_slang_word}“ znamená {_slang}.",
@@ -5001,8 +5003,8 @@ class LiaEngine:
                             # merely mention it among incidental keywords
                             # (Vega's keyword list contains sky+blue, but
                             # it does not explain why the sky is blue).
-                            and any(w in normalize(r.template.purpose)
-                                    for w in subject_words)
+                            and subject_words & set(re.findall(
+                                r"[^\W_]+", normalize(r.template.purpose)))
                             and "{topic}" not in r.template.text
                             and not any(m in normalize(r.template.purpose)
                                         for m in vocab_markers)
@@ -6754,75 +6756,7 @@ class LiaEngine:
                       "explain variables and loops, or make a "
                       "learning plan. Where shall we start?")
                 confidence = 0.85
-            elif intent.concepts:
-                rendered, template_ids = self._pick_template(
-                    intent.corrected_text, "opinion", {"topic": topic},
-                    language=lang)
-                relevance = verify_relevance(intent.corrected_text, rendered)
-                # Bug hunt: echoing the topic word is not relevance.
-                # Short/fragment inputs need a higher bar, otherwise
-                # gibberish gets a fake opinion at confidence 0.6.
-                _bar = 0.34 if len(intent.corrected_text.split()) <= 6 \
-                    else 0.25
-                _fake = any(p in normalize(rendered) for p in (
-                    "interesting idea because it connects",
-                    "evidence around", "missing information about",
-                    "mostly agree about", "advantages are speed",
-                    "zaujimavy napad, pretoze spaja",
-                    "spaja", "praktickym vysledkom"))
-                if rendered and not _fake \
-                        and relevance["score"] >= _bar \
-                        and self._template_is_specific(rendered, topic):
-                    # Compose with a follow-up component for a non-verbatim reply.
-                    followups = [r for r in self.templates.search(
-                        "clarifying question example", intent="followup",
-                        limit=10, language=lang)
-                        if r.template.language == lang
-                        and "?" in r.template.text
-                        and "otázka" not in r.template.text
-                        and "otazka" not in normalize(r.template.text)]
-                    if followups:
-                        composed = compose(
-                            [self.templates.get(template_ids[0])] +  # type: ignore[list-item]
-                            [followups[0].template], {"topic": topic},
-                            language=lang,
-                            query=intent.corrected_text)
-                        if composed:
-                            rendered = composed
-                            template_ids.append(followups[0].template.id)
-                    text = rendered
-                    confidence = 0.45
-                else:
-                    # Conversational fallback: normal chat engages
-                    # instead of honest-unknown about its first verb.
-                    text = {
-                        "sk": (f"Rozumiem. Povedz mi o téme "
-                               f"„{topic}“ trochu viac, alebo sa ma "
-                               "na ňu niečo konkrétne opýtaj."),
-                        "cs": (f"Rozumím. Řekni mi o tématu "
-                               f"„{topic}“ trochu víc."),
-                        "ro": (f"Înțeleg. Spune-mi puțin mai mult "
-                               f"despre «{topic}» sau întreabă-mă "
-                               "ceva concret."),
-                        "sr": (f"Razumem. Reci mi malo više o temi "
-                               f"„{topic}“ ili me pitaj nešto konkretno."),
-                        "bg": (f"Разбирам. Разкажи ми малко повече "
-                               f"за «{topic}» или ме попитай нещо "
-                               "конкретно."),
-                        "hu": (f"Értem. Mesélj egy kicsit többet "
-                               f"erről: «{topic}», vagy kérdezz "
-                               "valami konkrétat."),
-                        "uk": (f"Розумію. Розкажи мені про тему "
-                               f"«{topic}» трохи більше, або "
-                               "запитай щось конкретне."),
-                        "ru": (f"Понимаю. Расскажи мне о теме "
-                               f"«{topic}» немного больше, или "
-                               "спроси что-то конкретное."),
-                    }.get(lang,
-                          f"I'm with you. Tell me a bit more about "
-                          f"{topic}, or ask me something specific "
-                          "about it.")
-                    confidence = 0.5
+
             else:
                 text = {
                     "sk": "Rozumiem. Povedz mi trochu viac.",

@@ -60,8 +60,9 @@ class PublicStarterTests(unittest.TestCase):
             finally:
                 migrated.close()
 
+    @patch('lia.web_research._search_duck', return_value=())
     @patch('lia.web_research._get_json')
-    def test_explicit_research_links_to_provider_result(self, get):
+    def test_explicit_research_links_to_provider_result(self, get, duck):
         get.return_value = json.loads('{"query":{"search":[{"title":"Query plan","snippet":"A sequence of steps"}]}}')
         result = research(WebRequest('query plan'), key='')
         self.assertIn('https://en.wikipedia.org/wiki/Query_plan', result.render())

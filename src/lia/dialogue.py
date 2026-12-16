@@ -123,6 +123,34 @@ def coding(q, previous):
     return recipe.render(explain), recipe
 
 
+def _social_turn(q, previous):
+    # Keep clause boundaries: a compliment after a question is not its topic.
+    lead = re.split(r"[?!;]", q, maxsplit=1)[0].strip()
+    lead = re.sub(r"[, ]+lia$", "", lead)
+    if re.match(r"^(?:(?:do you know|can you tell me) )?how (?:much |far )?(?:better|smarter|different) (?:you are|you got|you.ve become|your answers are)\b", lead) or re.match(
+            r"^(?:have|did|are) (?:you|your (?:answers|replies)) (?:gotten |become |get |improved |getting )?(?:better|smarter|improve|improved)\b", lead):
+        return ("My recent updates improved things like remembering details within a chat and following up on Python requests. "
+                "I can't measure how much better I am from one conversation. Want to try something together?", "smalltalk", "en", None)
+    if re.match(r"^(?:(?:hey|hi) lia[, ]+)?(?:do you (?:want to|wanna|feel like)|would you like to|wanna|want to|let.s) (?:explor(?:e|ing)|cod(?:e|ing)|build(?:ing)? something)\b", lead):
+        if re.search(r"\bcode|\bcoding", lead) and "explor" not in lead:
+            return ("Let's code. We could build a tiny word counter. Want to try it in Python?", "smalltalk", "en", "code_invite")
+        if "explor" in lead and not re.search(r"\bcod(?:e|ing)\b", lead):
+            return ("Let's explore. Here's a question to start: why do many coasts get two high tides in a day?", "smalltalk", "en", None)
+        return ("I'm up for either. We can explore why tides happen or build a tiny Python word counter. Which sounds better?", "smalltalk", "en", "activity_choice")
+    if isinstance(previous, str) and previous in {"activity_choice", "code_invite"}:
+        if lead in {"code", "coding", "let's code", "lets code", "python"}:
+            return ("Let's build a word counter. Give me a sentence to use as an example, or ask me to write the Python function.", "smalltalk", "en", "code_invite")
+        if lead in {"explore", "exploring", "let's explore", "lets explore"}:
+            return ("Let's start with tides. The Moon's gravity helps make the sea rise and fall. Want to know why many coasts see two high tides?", "smalltalk", "en", None)
+        if previous == "code_invite" and lead in {"yes", "yeah", "sure", "let's do it"}:
+            return (Recipe("count").render(), "how_to_code", "en", Recipe("count"))
+    if re.fullmatch(r"(?:(?:thats|that's|it.s) (?:ok|okay)[, ]+)?you (?:dont understand|don't understand|didn.t understand|missed (?:my|the) point|misunderstood(?: me)?)", lead):
+        return ("I may have misread your last message. What part should I take another look at?", "smalltalk", "en", None)
+    if re.search(r"\b(fun|something)\b", lead) and re.search(r"\bindoors?\b", lead) and re.search(r"\b(?:free|costs? nothing|no money)\b", lead):
+        return ("Try an indoor scavenger hunt: pick a color and find five things in that shade. Then see if you can find something that matches two of them. No supplies needed.", "smalltalk", "en", None)
+    return None
+
+
 def plan_turn(message, context):
     """Return text, intent, language and bounded next-turn state, or defer."""
     if len(message) > 500 or '\n' in message:
@@ -132,6 +160,9 @@ def plan_turn(message, context):
     from .pipelines import pipeline_turn
     from .explanations import explain_turn
     state = context.get("dialogue")
+    social = _social_turn(q, state)
+    if social:
+        return social
     place = locations(message.strip(), context)
     if place:
         return place, "memory_query", "en", None
@@ -140,6 +171,16 @@ def plan_turn(message, context):
         return ("I use code to recognize what you’re asking, then combine local facts, templates and reasoning rules. "
                 "I can carry details such as names and deadlines forward in this chat. "
                 "I’m still uneven on open-ended questions. The reasoning details show which steps I recorded.",
+                "smalltalk", "en", None)
+    lookup = re.fullmatch(r"what (?:does ([\w'-]+) mean|is the meaning of ([\w'-]+))", q)
+    if lookup:
+        from .language import slang_meaning
+        term = lookup[1] or lookup[2]
+        meaning = slang_meaning(term)
+        if meaning:
+            return f'"{term}" means {meaning}.', "what_is", "en", None
+    if re.match(r"^how much .+\bshould (?:i|we) (?:add|use|pay|buy)\b", q):
+        return ("What are you trying to make or do, and how much are you starting with?",
                 "smalltalk", "en", None)
     task = situation(message, state)
     if task:

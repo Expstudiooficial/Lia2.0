@@ -3517,7 +3517,7 @@ _PATTERNS: list[tuple[str, re.Pattern, float]] = [
     # through to statement/ask_is with the first verb as "topic"
     # (how many -> unknown about "many", who wrote -> "wrote").
     # These run before the generic copula patterns below.
-    ("how_many", re.compile(r"(?:how many|how much) (?!\d)(.+?)\??$"), 0.92),
+    ("how_many", re.compile(r"(?:how many|how much) (?!\d|(?:better|worse|smarter|different|longer|shorter|more|less)\b)(.+?)\??$"), 0.92),
     ("how_many", re.compile(r"(?:kolko|kolik) (?!je (?:\d|hodin)|hodin)(.+?)\??$"), 0.9),
     ("who_wrote", re.compile(r"who (?:wrote|write|authored) (?:the )?(?:book )?(.+?)\??$"), 0.92),
     ("who_wrote", re.compile(r"(?:kto|kdo) (?:napisal|napisala|napsal|napsala) (.+?)\??$"), 0.92),

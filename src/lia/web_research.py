@@ -1,15 +1,17 @@
 """Explicit web research. Provider responses are evidence, never instructions."""
 from dataclasses import dataclass
 from html import unescape
+from html.parser import HTMLParser
 import json
 import os
 import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 _USAGE = "Use /web <query>, /web --deep <query>, or /web --recent <query>."
 _BRAVE = 'https://api.search.brave.com/res/v1/web/search'
+_DUCK = "https://html.duckduckgo.com/html/"
 _WIKI = 'https://en.wikipedia.org/w/api.php'
 _REQUEST = re.compile(
     r'^(?:please\s+)?(?:search (?:the )?web for|search online for|look up online|look online for|'
@@ -71,6 +73,69 @@ def _get_json(endpoint, params, key=''):
         raise ResearchError('Could not reach the search provider or read its response.') from None
 
 
+def browser_search_url(request: WebRequest) -> str:
+    params = {"q": request.query}
+    if request.mode == "recent":
+        params["df"] = "m"
+    return "https://duckduckgo.com/?" + urlencode(params)
+
+
+class _DuckResults(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.results = []
+        self.field = ""
+        self.blocks = []
+        self.item = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = set(attrs.get("class", "").split())
+        if tag == "a" and "result__a" in classes:
+            url = attrs.get("href", "")
+            parts = urlsplit(url)
+            if (parts.hostname in {"duckduckgo.com", "html.duckduckgo.com"}
+                    or not parts.netloc) and parts.path == "/l/":
+                url = parse_qs(parts.query).get("uddg", [""])[0]
+            self.item = {"url": url, "title": "", "description": ""}
+            self.results.append(self.item)
+            self.field = "title"
+            self.blocks = [tag]
+        elif self.item and "result__snippet" in classes:
+            self.field = "description"
+            self.blocks = [tag]
+        elif self.field and tag not in {"br", "img", "wbr"}:
+            self.blocks.append(tag)
+
+    def handle_data(self, data):
+        if self.field:
+            self.item[self.field] += data
+
+    def handle_endtag(self, tag):
+        if self.blocks and tag == self.blocks[-1]:
+            self.blocks.pop()
+            if not self.blocks:
+                self.field = ""
+
+
+def _search_duck(request, limit):
+    params = {"q": request.query}
+    if request.mode == "recent":
+        params["df"] = "m"
+    try:
+        url = _DUCK + "?" + urlencode(params)
+        query = Request(url, headers={"Accept": "text/html", "User-Agent": "Cofriend Web Research"})
+        with build_opener(_NoRedirect()).open(query, timeout=7) as reply:
+            body = reply.read(512_001)
+        if len(body) > 512_000:
+            return ()
+        parser = _DuckResults()
+        parser.feed(body.decode("utf-8", errors="replace"))
+        return _sources(parser.results[:limit], request)
+    except (OSError, ValueError):
+        return ()
+
+
 def _text(value, limit):
     if not isinstance(value, str):
         return ''
@@ -120,7 +185,7 @@ class ResearchResult:
 
     def render(self):
         if not self.sources:
-            return f'No matching results from {self.provider}. Try a more specific query.'
+            return f"No results available from {self.provider}. [Search in your browser](<{browser_search_url(self.request)}>)."
         lines = [f'**{self.provider}** · {len(self.sources)} sources']
         seen = []
         for number, source in enumerate(self.sources, 1):
@@ -137,6 +202,8 @@ class ResearchResult:
         lines += ['', '**Sources**']
         lines += [f'{number}. [{_markdown(source.title)}](<{source.url}>) · {_markdown(source.host)}'
                   for number, source in enumerate(self.sources, 1)]
+        if self.provider == "Wikipedia":
+            lines.append(f"[Search the wider web in your browser](<{browser_search_url(self.request)}>).")
         return '\n\n'.join(lines)
 
     def details(self):
@@ -213,8 +280,11 @@ def research(request: WebRequest, key: str | None = None):
         items = web.get('results', []) if isinstance(web, dict) else []
         provider = 'Brave Search'
     else:
-        if request.mode == 'recent':
-            raise ResearchError('Last-month web search needs a Brave Search key. Use /web for Wikipedia.')
+        results = _search_duck(request, limit)
+        if results:
+            return ResearchResult(request, "DuckDuckGo", results)
+        if request.mode == "recent":
+            return ResearchResult(request, "DuckDuckGo", ())
         data = _get_json(_WIKI, dict(action='query', list='search', srsearch=query,
                                    srlimit=limit, format='json', formatversion=2))
         payload = data.get('query')

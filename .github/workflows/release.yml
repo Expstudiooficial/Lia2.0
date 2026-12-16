@@ -27,6 +27,17 @@ jobs:
           "$py" -m unittest discover -s tests -v
           "$py" -m lia 'What is the capital of Germany?'
           printf 'LIA_RELEASE_VERSION=%s\n' "$("$py" -m lia --version)" >> "$GITHUB_ENV"
+      - name: Check public search connectivity
+        run: |
+          "$RUNNER_TEMP/lia-release/bin/python" - <<'PYTHON'
+          from lia.web_research import ResearchError, WebRequest, research
+          try:
+              result = research(WebRequest("SQLite query planner"), key="")
+          except ResearchError as exc:
+              print(f"::warning::Live keyless search unavailable: {exc}")
+          else:
+              print(f"::notice::Live keyless search provider: {result.provider}; results: {len(result.sources)}")
+          PYTHON
       - name: Publish the wheel with its SHA-256 checksum
         env:
           GH_TOKEN: ${{ github.token }}

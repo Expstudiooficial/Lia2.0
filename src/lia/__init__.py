@@ -8,6 +8,6 @@ from .knowledge import Fact, KnowledgeBase
 from .reasoning import Effort, Reasoner
 from .templates import Template, TemplateStore
 
-__version__ = "2.0.0-alpha.2"
+__version__ = "2.0.0-alpha.3"
 __all__ = ["LiaEngine", "Response", "Fact", "KnowledgeBase",
            "Effort", "Reasoner", "Template", "TemplateStore", "__version__"]

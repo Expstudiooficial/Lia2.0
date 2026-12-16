@@ -19,6 +19,7 @@ PATTERNS = [
     ("shared", r"(?:which|what) countries border both (.+?) and (.+)"),
     ("borders", r"(?:which|what) countries (?:border|surround|share a border with) (.+)"),
     ("languages", r"(?:(?:what|which) languages? (?:are|is) spoken officially in|(?:what|which) (?:are )?(?:the )?official languages? (?:of|in)) (.+)"),
+    ("moon_count", r"how many (?:moons|natural satellites) does (.+?) have"),
     ("moons", r"(?:which|what) (?:moons|natural satellites) orbit (.+)"),
     ("river_countries", r"(?:which|what) countries does (?:the )?(.+) flow through"),
     ("river_cities", r"(?:which|what) cities does (?:the )?(.+) flow through"),
@@ -27,7 +28,7 @@ PATTERNS = [
 ]
 ALIASES = {"eu": "european_union", "usa": "united_state", "us": "united_state",
            "uk": "united_kingdom", "czech_republic": "czechia"}
-SPELLING = {"brussel": "Brussels", "athen": "Athens", "united_state": "United States", "mar": "Mars",
+SPELLING = {"phobo": "Phobos", "deimo": "Deimos", "brussel": "Brussels", "athen": "Athens", "united_state": "United States", "mar": "Mars",
             "pari": "Paris", "nato": "NATO", "united_nation": "United Nations",
             "netherland": "Netherlands", "philippine": "Philippines"}
 
@@ -161,7 +162,7 @@ def resolve(raw, kb, previous):
     elif op == "languages":
         values = walk(source, "official_language")
         label += " · official languages"
-    elif op == "moons":
+    elif op in {"moons", "moon_count"}:
         values = walk(source, "orbits", True, "natural_satellite")
         label += " · moons"
     elif op == "members":
@@ -184,4 +185,6 @@ def resolve(raw, kb, previous):
     else:
         listing = "; ".join(sorted(values)) if op == "neighbor_capitals" else names(values)
         text = f"{label} in my local records: {listing}."
+    if op == "moon_count" and not evidence:
+        text = f"I have {len(values)} moon records for {title(source)}: {names(values)}."
     return text, "relation", "en", query
