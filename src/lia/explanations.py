@@ -49,6 +49,9 @@ def explain_turn(q, previous):
             and (re.search(r"\bhigh tides\b", q) or previous == TIDES)
             and re.search(r"\b(day|daily|tides)\b", q)):
         return TIDES.followup, TIDES
+    if previous == TIDES and re.fullmatch(
+            r"why (?:twice|two times|2 times)(?: (?:a|per|each) day)?", q):
+        return TIDES.followup, TIDES
     if isinstance(previous, Lesson):
         if re.fullmatch(r'(?:(?:can you |could you |please )?(?:show|give)(?: me)?(?: a| an)?(?: tiny| small| simple| another)? examples?|example)', q):
             return previous.example, previous

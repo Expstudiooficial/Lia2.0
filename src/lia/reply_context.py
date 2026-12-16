@@ -30,7 +30,9 @@ def recall_turn(message, context, memory, conversation_id):
 
     if conversation_id:
         turns = [(item.role, item.text)
-                 for item in reversed(memory.history(conversation_id, limit=24))]
+                 for item in reversed(memory.history(conversation_id, limit=24))
+                 if not (item.role == "lia" and item.details and
+                         'Intent: reply_recall' in item.details)]
     else:
         turns = [("lia", context.get("last_reply", "")),
                  ("user", context.get("last_user_text", ""))]
