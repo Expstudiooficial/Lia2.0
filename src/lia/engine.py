@@ -3060,7 +3060,9 @@ class LiaEngine:
         from .dialogue import personal_note, plan_turn, profile_note
         planned = None
         if store_as in (None, message):
-            planned = profile_note(message, self.memory, self._context)
+            from .reply_context import recall_turn
+            planned = recall_turn(message, self._context, self.memory, conversation_id)
+            planned = planned or profile_note(message, self.memory, self._context)
             if not planned and intent.name != "teach_fact":
                 planned = personal_note(message, self.memory, self._context)
             from .relations import resolve
@@ -3071,7 +3073,7 @@ class LiaEngine:
         if planned:
             text, intent.name, lang, dialogue = planned
             trace.append(f"dialogue plan={intent.name}")
-            confidence = 0.3 if intent.name == "relation_missing" else 0.8
+            confidence = 0.3 if intent.name in {"relation_missing", "reply_missing"} else 0.8
         elif intent.name == "fact_override":
             _ov = entities.get("override")
             if _ov == "earth_flat":
@@ -6791,7 +6793,7 @@ class LiaEngine:
         _conversational = {"smalltalk", "reaction", "greeting",
                            "thanks", "farewell", "identity",
                            "capabilities", "preference", "opinion",
-                           "help_request", "fact_override"}
+                           "help_request", "fact_override", "reply_recall", "reply_missing"}
         _real_topic = topic if (
             topic and intent.name not in _conversational
             and topic not in _conversational
@@ -6807,6 +6809,8 @@ class LiaEngine:
             trace.append(f"graph operation={dialogue.operation}")
         elif isinstance(dialogue, Schedule):
             trace.append("time budget allocated in whole minutes")
+        elif intent.name in {"reply_recall", "reply_missing"}:
+            trace.append("checked recent turns in the active conversation")
         elif clarify_input:
             trace.append("unrecognized input: request clarification")
         elif planned and intent.name in {"teach_fact", "memory_query"}:
@@ -6852,6 +6856,8 @@ class LiaEngine:
                 "last_topic", ""),
             "last_topics": _topics[-6:],
             "last_text": normalize(message),
+            "last_user_text": (message if store_as is None else store_as)[:1800],
+            "last_reply": text[:1800],
         }
         trace.append(f"reasoning_trace_length={len(trace)}")
         response = Response(text=text, intent=intent.name, effort=resolved,

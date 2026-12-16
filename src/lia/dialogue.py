@@ -138,6 +138,18 @@ def _social_turn(q, previous):
         if "explor" in lead and not re.search(r"\bcod(?:e|ing)\b", lead):
             return ("Let's explore. Here's a question to start: why do many coasts get two high tides in a day?", "smalltalk", "en", TIDES)
         return ("I'm up for either. We can explore why tides happen or build a tiny Python word counter. Which sounds better?", "smalltalk", "en", "activity_choice")
+    if re.fullmatch(r"(?:no[, ]+)?(?:i meant )?(?:the )?other (?:one|option)", lead):
+        if previous == "code_invite":
+            return TIDES.overview, "explain", "en", TIDES
+        if previous == TIDES:
+            return ("Let's code instead. Want to build a tiny Python word counter?", "smalltalk", "en", "code_invite")
+        if previous == "activity_choice":
+            return ("Which option did you mean: exploring tides or writing a Python word counter?",
+                    "smalltalk", "en", previous)
+    if previous == "activity_choice":
+        choice = re.fullmatch(r"(?:no[, ]+)?(?:i meant )?(?:the )?(first|second)(?: (?:one|option))?(?: please)?", lead)
+        if choice:
+            lead = "explore" if choice[1] == "first" else "code"
     if isinstance(previous, str) and previous in {"activity_choice", "code_invite"}:
         if lead in {"code", "coding", "let's code", "lets code", "python"}:
             return ("Let's build a word counter. Give me a sentence to use as an example, or ask me to write the Python function.", "smalltalk", "en", "code_invite")

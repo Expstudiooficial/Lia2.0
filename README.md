@@ -9,7 +9,7 @@ This GPLv3 release contains the engine, a terminal client, 383 starter templates
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a5-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a6-py3-none-any.whl
 python -m lia
 ```
 
@@ -20,7 +20,7 @@ python -m lia "Which countries border both Italy and Germany?"
 python -m lia --reasoning "Write Python code to count words in a string"
 ```
 
-In chat, type `/why` to inspect the last reply or `/quit` to exit. To persist conversations and saved notes, start with `python -m lia --db lia.db`. Ordinary inference is local. The explicit `/web <query>` command tries keyless DuckDuckGo web results. If those are unavailable, it tries Wikipedia for undated searches and offers a browser link. `/web --recent <query>` requests the past month. Set `COFRIEND_BRAVE_API_KEY` only if you prefer the Brave API.
+In chat, ask “What did you just suggest?” to recall a previous reply. Type `/why` to inspect the last reply or `/quit` to exit. To persist conversations and saved notes, start with `python -m lia --db lia.db`. Ordinary inference is local. The explicit `/web <query>` command tries keyless DuckDuckGo web results. If those are unavailable, it tries Wikipedia for undated searches and offers a browser link. `/web --recent <query>` requests the past month. Set `COFRIEND_BRAVE_API_KEY` only if you prefer the Brave API.
 
 ## Work with the source
 
