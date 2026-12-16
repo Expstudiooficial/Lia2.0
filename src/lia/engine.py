@@ -3139,66 +3139,82 @@ class LiaEngine:
         elif intent.name == "how_many":
             _t = normalize(topic)
             _w = set(_t.split())
+            legs = {"legs", "noh", "nohy"}
+            year = {"year", "rok", "roku"}
             _rules = [
-                ({"spider", "pavuk", "pavouk"}, "8",
+                ({"spider", "pavuk", "pavouk"}, legs, "8",
                  "A spider has 8 legs — that is what makes it an "
                  "arachnid, not an insect.",
                  "Pavúk má 8 nôh — práve preto je pavúkovec, "
                  "nie hmyz."),
                 ({"ant", "mravec", "mravenec", "insect", "hmyz",
-                  "bee", "vcela"}, "6",
+                  "bee", "vcela"}, legs, "6",
                  "Insects have 6 legs.",
                  "Hmyz má 6 nôh."),
                 ({"dog", "pes", "cat", "macka", "kocka", "horse",
-                  "kon", "cow", "krava"}, "4",
+                  "kon", "cow", "krava"}, legs, "4",
                  "Dogs, cats and horses have 4 legs.",
                  "Pes, mačka aj kôň majú 4 nohy."),
-                ({"bird", "vtak", "ptak", "human", "clovek"}, "2",
+                ({"bird", "vtak", "ptak", "human", "clovek"}, legs, "2",
                  "It has 2 legs.",
                  "Má 2 nohy."),
-                ({"leap", "prestupny", "prestupnom"}, "366",
+                ({"leap", "prestupny", "prestupnom"}, {"days", "dni", "dnu"}, "366",
                  "A leap year has 366 days — February gets a "
                  "29th day.",
                  "Priestupný rok má 366 dní — február má "
                  "29. deň."),
-                ({"days", "dni", "dnu"}, "365",
+                ({"days", "dni", "dnu"}, year, "365",
                  "A normal year has 365 days (366 in a leap year).",
                  "Bežný rok má 365 dní (priestupný 366)."),
-                ({"months", "mesiacov", "mesicu"}, "12",
+                ({"months", "mesiacov", "mesicu"}, year, "12",
                  "A year has 12 months.",
                  "Rok má 12 mesiacov."),
-                ({"weeks", "tyzdnov", "tydnu"}, "52",
+                ({"weeks", "tyzdnov", "tydnu"}, year, "52",
                  "A year has 52 weeks (and a day or two extra).",
                  "Rok má 52 týždňov (a deň-dva navyše)."),
-                ({"hours", "hodin"}, "24",
+                ({"hours", "hodin"}, {"day", "den", "dni"}, "24",
                  "A day has 24 hours.",
                  "Deň má 24 hodín."),
-                ({"minutes", "minut"}, "60",
+                ({"minutes", "minut"}, {"hour", "hodina", "hodinu", "hodine"}, "60",
                  "An hour has 60 minutes.",
                  "Hodina má 60 minút."),
-                ({"seconds", "sekund"}, "60",
+                ({"seconds", "sekund"}, {"minute", "minuta", "minutu"}, "60",
                  "A minute has 60 seconds.",
                  "Minúta má 60 sekúnd."),
-                ({"continents", "kontinentov", "kontinentu"}, "7",
+                ({"continents", "kontinentov", "kontinentu"}, None, "7",
                  "There are 7 continents in the usual model.",
                  "Kontinentov je v bežnom modeli 7."),
-                ({"planets", "planet"}, "8",
+                ({"planets", "planet"}, {"solar", "slnecnej", "slunecni"}, "8",
                  "There are 8 planets in our solar system.",
                  "V slnečnej sústave je 8 planét."),
-                ({"sides", "stran", "strany"}, None,
+                ({"sides", "stran", "strany"}, {"triangle", "square", "pentagon", "trojuholnik", "stvoruholnik"}, None,
                  "A triangle has 3 sides, a square 4, a pentagon 5.",
                  "Trojuholník má 3 strany, štvorec 4, päťuholník 5."),
             ]
             text = ""
-            for _keys, _num, _en, _sk in _rules:
-                if _w & _keys:
-                    text = _sk if lang in {"sk", "cs"} else _en
-                    if _num and _num not in text:
-                        text = f"{_num}. " + text
-                    break
+            # A duration unit alone doesn't identify the period being counted.
+            # "Hours in a day" is well defined; "hours does this flight take" isn't.
+            _period_query = re.fullmatch(
+                r"(?:days|weeks|months|hours|minutes|seconds) "
+                r"(?:(?:are (?:there )?)?in |per |does )"
+                r"(?:(?:a|an|one|the) )?(?:(?:normal|leap) )?"
+                r"(?:year|day|hour|minute)(?: have)?", _t)
+            for _keys, _required, _num, _en, _sk in _rules:
+                if not _w & _keys:
+                    continue
+                if _required and not _w & _required:
+                    continue
+                if lang == "en" and _keys & {"leap", "days", "weeks", "months", "hours", "minutes", "seconds"} and not _period_query:
+                    continue
+                if not _required and not (_w <= _keys | {"are", "there", "exist", "on", "earth"}):
+                    continue
+                text = _sk if lang in {"sk", "cs"} else _en
+                if _num and _num not in text:
+                    text = f"{_num}. " + text
+                break
             if not text:
-                _m = re.search(r"([a-z/]+) (?:are )?in (?:a |an )?"
-                               r"([a-z/]+)", _t)
+                _m = re.fullmatch(r"([a-z/]+) (?:are )?in (?:a |an )?"
+                                  r"([a-z/]+)", _t)
                 if _m:
                     try:
                         _v = convert_units(1.0, _m.group(1),
@@ -3217,9 +3233,8 @@ class LiaEngine:
                            f"„{topic}“ — tohle číslo zatím nemám "
                            "uložené."),
                 }.get(lang,
-                      f"That is a counting question about {topic} — "
-                      "I do not have that number stored yet. Ask me "
-                      "more specifically or teach it to me.")
+                      "I don’t have enough information for that count. Can you give me more context?")
+                clarify_input = lang == "en"
                 confidence = 0.4
             else:
                 confidence = 0.95
