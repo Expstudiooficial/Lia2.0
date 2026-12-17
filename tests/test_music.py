@@ -20,7 +20,7 @@ class PulseTests(unittest.TestCase):
         self.assertEqual((dub.style, dub.drums, dub.seed), ("house",False,83))
         for prompt in ("make a music player", "how do I make a song?", "make it faster"):
             self.assertIsNone(parse(prompt))
-        for control in ("31s", "0s", "-5s", "2.5s", "5 minutes", "200 bpm", "seed 4294967296"):
+        for control in ("301s", "0s", "-5s", "2.5s", "5 minutes 1 second", "5:01", "6m", "1:60", "200 bpm", "seed 4294967296"):
             with self.assertRaises(ValueError):
                 parse("/music house " + control)
 

@@ -13,7 +13,7 @@ from .instruments import EDIT, arrange, layers, timbre
 
 TEMPO = {"synthwave": 108, "lofi": 82, "house": 124, "ambient": 72, "trap": 144}
 HELP = ("Try /music synthwave 20s 110 bpm seed 42. Choose synthwave, lofi, "
-        "house, ambient or trap, 1–30 whole seconds and 60–180 BPM. "
+        "house, ambient or trap, 1–300 whole seconds (5m max) and 60–180 BPM. "
         "Add piano, guitar, choir, strings, flute or bells. Use /music remix faster, /music remix no drums or /music variation.")
 RATE = 44100
 
@@ -29,13 +29,39 @@ class Song:
     parts: tuple[str, ...] = ()
 
     def __post_init__(self):
-        if (self.style not in TEMPO or not 1 <= self.seconds <= 30
+        if (self.style not in TEMPO or not 1 <= self.seconds <= 300
                 or not 60 <= self.bpm <= 180 or not 0 <= self.seed < 2**32):
             raise ValueError(HELP)
 
 
+def duration(q, default):
+    """Parse a single clock value or whole minutes and seconds."""
+    words = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty".split()
+    numbers = dict(zip(words, list(range(20))+[20,30,40,50,60]))
+    q = re.sub(r"\b("+"|".join(words)+r")(?=[ -](?:min|sec))", lambda m:str(numbers[m[0]]), q)
+    if re.search(r"\b(?:hours?|hrs?)\b|[.-]\d|\d+\s*h\b", q):
+        raise ValueError(HELP)
+    clock = re.findall(r"\b(\d+):(\d\d)\b", q)
+    mins = re.findall(r"\b(\d+)[ -]?(?:m|min(?:ute)?s?)(?=\b|\d)", q)
+    secs = re.findall(r"(?<!\d)(\d+)[ -]?(?:s|secs?|seconds?)\b", q)
+    if ":" in q and not clock or len(clock)+len(mins)>1 or len(secs)>1 or (clock and secs):
+        raise ValueError(HELP)
+    if clock:
+        mins, secs = [clock[0][0]], [clock[0][1]]
+    if mins and secs and int(secs[0])>=60:
+        raise ValueError(HELP)
+    if not mins and not secs:
+        if re.search(r"\b(?:minutes?|seconds?|mins?|secs?)\b",q):
+            raise ValueError(HELP)
+        return default
+    return 60*int(mins[0] if mins else 0)+int(secs[0] if secs else 0)
+
+
 def parse(text, last=None):
     q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?")).replace("lo-fi", "lofi")
+    resize = re.fullmatch(r"(?:make it|extend it to|shorten it to|change (?:it|the duration) to) ((?:\d+[ -]?(?:minutes?|mins?|m|seconds?|secs?|s)(?: and | )?){1,2}|\d+:\d\d)(?: long)?",q)
+    if last and resize:
+        return replace(last,seconds=duration(resize[1],last.seconds))
     command = re.match(r"^/music(?: |$)", q)
     if command:
         q = q[command.end():]
@@ -58,10 +84,6 @@ def parse(text, last=None):
     edit = bool(re.fullmatch(EDIT, q) or re.match(r"(remix|variation|make it|remove the drums)\b", q))
     if edit and not last:
         raise ValueError("Create a track in this chat first. " + HELP)
-    if re.search(r"\b(?:minutes?|mins?|hours?)\b|[.-]\d|\d+\s*m\b|\d+:\d+", q):
-        raise ValueError(HELP)
-    if re.search(r"\b(?:one|two|three|four|five|ten|fifteen|twenty|thirty|sixty)[ -]seconds?\b", q):
-        raise ValueError("Use digits for the duration. " + HELP)
     base = last if edit else Song("synthwave", 20, 108, secrets.randbits(32))
     style = next((s for s in TEMPO if re.search(rf"\b{s}\b", q)), base.style)
     def number(pattern, default):
@@ -71,7 +93,7 @@ def parse(text, last=None):
     tempo += 12 if "faster" in q else -12 if "slower" in q else 0
     drums = base.drums if style == base.style else style != "ambient"
     parts, drums = layers(q, base.parts, drums)
-    return Song(style, number(r"\b(\d+)[ -]?(?:s|secs?|seconds?)\b", base.seconds),
+    return Song(style, duration(q, base.seconds),
                 number(r"\b(\d+)\s*bpm\b", tempo),
                 number(r"\bseed (\d+)", secrets.randbits(32) if q in ("variation", "remix it", "remix") else base.seed),
                 drums, False if re.search("bright|happy|uplifting", q) else True if "dark" in q else base.dark,
@@ -92,12 +114,24 @@ def compose(song):
     motif = [rng.choice([0, 2, 4, 7]) for _ in range(8)]
     mellow = song.style in ("ambient", "lofi")
 
+    # Keep performance randomness independent of the harmony and drum noise.
+    player = random.Random(song.seed ^ 0x317)
+    intensity = 1.0
+
     def voice(start, length, volume, pan, kind, degree=0):
+        human = kind in song.parts
+        spread = .009 if human else .003
+        start = max(0, start + player.triangular(-spread, spread, 0))
+        volume *= player.uniform(.85,1.08) * intensity
+        if human:
+            length *= player.uniform(.93,1.05)
         i = int(start * RATE)
         if i >= n:
             return
         t = np.arange(min(n-i, int(length * RATE))) / RATE
         pitch = root + 12 * (degree // 7) + scale[degree % 7]
+        if human:
+            pitch += player.uniform(-.035,.035)
         p = 2*np.pi*440*2**((pitch-69)/12)*t
         if kind in song.parts:
             x = timbre(kind, t, p, 440*2**((pitch-69)/12), length)
@@ -120,8 +154,27 @@ def compose(song):
     beats = song.seconds / beat
     end = max(1, int(beats)-2)
     for bar in range(0, end, 4):
-        d = progression[(bar//4)%4]
-        arrange(song.parts, voice, bar, d, beat, end, motif)
+        # Eight-bar phrases with contrasting bridges and a quieter final cadence.
+        phrase, pos = divmod(bar//4,8)
+        bridge = phrase%4 == 2
+        intro = beats > 28 and bar < 8
+        outro = beats > 28 and end-bar <= 8
+        intensity = (.72 if intro or outro else .89 if bridge else 1) * (.93+.02*pos)
+        harmony = (3, 0, -2, 4) if bridge else progression
+        d = harmony[pos%4]
+        if pos == 7:
+            d = 4 if phrase%2 else -1
+        parts = song.parts
+        if intro or outro:
+            parts = parts[:1]
+        elif bridge and len(parts)>1:
+            parts = parts[1:]
+        phrase_motif = motif.copy()
+        if phrase%2:
+            phrase_motif.reverse()
+        if pos >= 4:
+            phrase_motif[3] = 2 if pos < 7 else 0
+        arrange(parts, voice, bar, d, beat, end, phrase_motif)
         for j in range(4):
             voice(bar*beat, beat*4.6, .045 if song.parts else .12, (j-1.5)*.33, "pad", d+j*2)
         for k in range(8):
@@ -129,12 +182,12 @@ def compose(song):
             if b >= end:
                 break
             t = beat*(b + (.075 if k%2 and song.style == "lofi" else 0))
-            if k in ((1,3,5,7) if song.style == "house" else (0,3,4,6)):
+            if not intro and k in ((1,3,5,7) if song.style == "house" else (0,3,4,6)):
                 voice(t, beat*.72, .29, 0, "bass", d-7)
             if k in (0,3,5) or (bar >= 4 and k in (2,6) and not mellow):
-                note = motif[k if bar%8 == 0 else 7-k]
+                note = phrase_motif[k if bar%8 == 0 else 7-k]
                 voice(t, beat*1.7, .055 if song.parts else .19, .23*(-1)**k, "lead", d+7+note)
-            if song.drums and (bar or beats < 12 or k == 0):
+            if song.drums and not (intro or outro or (bridge and pos<2)) and (bar or beats < 12 or k == 0):
                 if k in {"house": (0,2,4,6), "trap": (0,3,7)}.get(song.style,(0,4,5)):
                     voice(t,.4,.65,0,"kick")
                 if k in ((4,) if song.style == "trap" else (2,6)):
@@ -144,13 +197,18 @@ def compose(song):
                     voice(t+beat/4,.08,.12,-.35,"hat")
     for d in (() if end >= beats else (-7,0,2,4,7)):
         voice(end*beat, song.seconds-end*beat, .2, d/20, "pad", d)
-    for delay, gain in ((.75,.19),(1.5,.09)):
+    # Early stereo room reflections, then quieter tempo-synced repeats.
+    for delay, gain in ((.019/beat,.11),(.037/beat,.075),(.061/beat,.045),(.75,.13),(1.5,.06)):
         offset = int(delay*beat*RATE)
-        mix[offset:] += gain*mix[:-offset,::-1]
+        for stop in range(n,offset,-RATE):
+            start = max(offset,stop-RATE)
+            mix[start:stop] += gain*mix[start-offset:stop-offset,::-1]
     fade = min(n//3, RATE//2)
     mix[-fade:] *= np.linspace(1,0,fade)[:,None]
-    mix = np.tanh(mix*1.45)
-    return (mix*(17000/max(.01,float(np.abs(mix).max())))).astype("<i2")
+    mix *= 1.25
+    np.tanh(mix, out=mix)
+    mix *= 17000/max(.01,float(mix.max()),-float(mix.min()))
+    return mix.astype("<i2")
 
 
 def frames(song, samples):
@@ -201,7 +259,7 @@ def render(song, directory):
     name = f"Pulse-{song.style}-{song.seed}-{secrets.token_hex(4)}.mp4"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         pcm = Path(tmp)/"song.pcm"
-        pcm.write_bytes(audio.tobytes())
+        audio.tofile(pcm)
         target = Path(tmp)/name
         args = [encoder, "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                 "-s", "640x360", "-r", "24", "-i", "-", "-f", "s16le", "-ar", str(RATE),

@@ -38,13 +38,15 @@ def timbre(kind, t, p, frequency, duration):
         x = .48*np.sin(p) + .28*np.sin(p*1.0019)
         for h in range(2, 8):
             x += .8/h*np.sin(p*h*(1+.00013*h*h))*np.exp(-h*t)
-        return x*np.exp(-1.6*t)
+        # Quieter sympathetic resonance under the struck note.
+        return x*np.exp(-1.6*t) + .07*np.sin(p*.998)*np.exp(-.72*t)
     if kind == "guitar":
         # Pick position suppresses individual harmonics. High partials decay first.
         x = np.zeros_like(t)
         for h in range(1, 11):
             x += np.sin(.23*np.pi*h)/h*np.sin(p*h)*np.exp(-(2+.47*h)*t)
-        return x
+        body = .09*np.sin(2*np.pi*104*t)+.06*np.sin(2*np.pi*208*t)
+        return x + body*np.exp(-12*t) + .06*np.sin(2.003*p)*np.exp(-1.7*t)
     if kind == "bells":
         return (np.sin(p)+.42*np.sin(2.71*p)*np.exp(-4*t)+.18*np.sin(5.43*p))*np.exp(-2*t)
     vibrato = p + .004*frequency/5.3*np.sin(2*np.pi*5.3*t)*np.minimum(1,t*5)
@@ -73,12 +75,19 @@ def arrange(parts, voice, bar, d, beat, end, motif):
 
     for part in parts:
         if part == "piano":
-            for j, degree in enumerate((0,4,7,9,4,2,7,4)):
+            pattern = ((0,4,7,9,4,2,7,4), (0,7,4,9,7,4,2,4),
+                       (0,2,4,7,9,7,4,2), (0,4,9,7,4,2,0,4))[(bar//4)%4]
+            for j, degree in enumerate(pattern):
+                if j == 7 and bar%16 == 12:
+                    continue
                 play(part, j/2, 1.65, .21 if j%2 == 0 else .15, -.22, degree)
         elif part == "guitar":
-            for start in (0,1.5,2.5,3.5):
-                for i, degree in enumerate((0,4,7,9)):
-                    play(part, start+.026*i, 1.48, .16, .37, degree)
+            rhythm = (0,1.5,2.5,3.5) if bar%8 == 0 else (0,1,2.5)
+            for start in rhythm:
+                up = start%1 != 0
+                for i, degree in enumerate((9,7,4) if up else (0,4,7,9)):
+                    play(part, start+.014*i/beat, .92 if up else 1.7,
+                         .125 if up else .17, .37, degree)
         elif part in ("strings","choir"):
             for i, degree in enumerate((0,2,4)):
                 play(part, .012*i, 4.1, .14 if part == "strings" else .23, .42*(i-1), degree)

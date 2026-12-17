@@ -82,6 +82,30 @@ def events(q, state):
         if name in times:
             return f"You said your {name} is at {times[name]}.", Events(times,name)
         return f"I don't have a time for your {name} in this conversation.", state
+    if times and q in ("what's on my schedule", "what do i have planned", "list my events", "show my schedule"):
+        return "In this chat, you mentioned " + ", ".join(f"{key} at {time}" for key,time in times.items()) + ".", state
+    shift = re.fullmatch(rf"(?:please )?(?:move |shift |push )?(it|(?:my |the )?{event}) (?:by )?(\d{{1,3}}) (minutes?|hours?) (earlier|later)", q)
+    if times and shift:
+        _,name,amount,unit,direction = shift.groups()
+        name = name or focus
+        if name not in times:
+            return "Which event did you mean?", state
+        hour,minute,mark = re.fullmatch(r"(\d+):(\d+)\s*([ap]m)?", times[name]).groups()
+        hour = int(hour) if not mark else int(hour)%12 + (12 if mark=="pm" else 0)
+        delta = int(amount)*(60 if unit.startswith("hour") else 1)
+        result = hour*60 + int(minute) + (delta if direction=="later" else -delta)
+        if not 0 <= result < 1440:
+            return "That crosses midnight. Which day and time should I use? I kept the original time.", state
+        h,m = divmod(result,60)
+        value = f"{h:02}:{m:02}" if not mark else f"{h%12 or 12}:{m:02} {'pm' if h>=12 else 'am'}"
+        return f"Your {name} is now at {value} in this chat.", Events({**times,name:value},name)
+    cancel = re.fullmatch(rf"(?:cancel|forget|remove) (it|(?:my |the )?{event})", q)
+    if times and cancel:
+        name = cancel[2] or focus
+        if name not in times:
+            return "Which event did you mean?", state
+        left = {key:value for key,value in times.items() if key != name}
+        return f"Removed your {name} from this chat's schedule. No calendar was changed.", Events(left,"")
     new = re.fullmatch(rf"(?:i have (?:a |an |my )?|my ){event} (?:is )?at {clock}", q)
     move = re.fullmatch(rf"(?:actually,? )?(?:move|change|reschedule) (it|(?:my |the )?{event}) to {clock}",q)
     if new:
@@ -151,7 +175,7 @@ def conversation(message, context):
     if rank:
         context["orders"] = {**orders, rank[1].pair: rank[1]}
         return rank
-    if isinstance(state, Events) or not re.search(r"\bit to\b",q):
+    if isinstance(state, Events) or not re.search(r"\bit\b",q):
         event = events(q, context.get("events"))
         if event:
             context["events"] = event[1]

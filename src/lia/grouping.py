@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 import re
 
 FIELD = r"[A-Za-z_]\w{0,47}"
-OP = r"sum|total|average|mean|min|max|minimum|maximum|count"
+OP = r"sum|total|average|mean|min|max|minimum|maximum|median|count distinct|count unique|count"
 
 
 @dataclass(frozen=True)
@@ -15,7 +15,7 @@ class Group:
 
     def render(self):
         if not self.op:
-            return "Should I count rows or calculate a sum, average, minimum or maximum?"
+            return "Should I count rows or calculate a sum, average, median, minimum or maximum?"
         if not self.field and self.op != "count":
             return f"Which field should I use for the {self.op}?"
         lines = ["def summarize(rows):", "    result = {}"]
@@ -32,11 +32,23 @@ class Group:
             lines.append("        result[key] = result.get(key, 0) + 1")
         else:
             lines.append(f"        value = row[{self.field!r}]")
-            if self.op in ("min","max"):
+            if self.op == "distinct":
+                lines.append("        result.setdefault(key, set()).add(value)")
+            elif self.op == "median":
+                lines.append("        result.setdefault(key, []).append(value)")
+            elif self.op in ("min","max"):
                 lines.append(f"        result[key] = {self.op}(result.get(key, value), value)")
             else:
                 lines.append("        result[key] = result.get(key, 0) + value")
-        if self.op == "average":
+        if self.op == "distinct":
+            lines.append("    return {k: len(v) for k, v in result.items()}")
+        elif self.op == "median":
+            lines += ["    for key, values in result.items():",
+                      "        values.sort()", "        mid = len(values) // 2",
+                      "        result[key] = (values[mid] if len(values) % 2 else",
+                      "                       (values[mid - 1] + values[mid]) / 2)",
+                      "    return result"]
+        elif self.op == "average":
             lines += ["        counts[key] = counts.get(key, 0) + 1",
                       "    return {k: total / counts[k] for k, total in result.items()}"]
         else:
@@ -63,9 +75,12 @@ def grouping(message, state):
         rest = rest[:skip.start()].rstrip(" ,")
     operation = re.fullmatch(rf"(?:(?:and |then |use |calculate |the )*)({OP})(?: (?:of )?({FIELD}))?",re.sub(" instead$","",rest,flags=re.I),re.I)
     by = re.fullmatch(rf"(?:group )?by ({FIELD})(?: instead)?",rest,re.I)
+    if re.fullmatch(r"(?:use )?strict mode", rest, re.I):
+        plan = replace(plan,skip=False)
+        return "Strict mode expects every required key.\n\n"+plan.render(), plan
     if operation:
         op = operation[1].lower()
-        op = {"total":"sum","mean":"average","maximum":"max","minimum":"min"}.get(op,op)
+        op = {"count distinct":"distinct","count unique":"distinct","total":"sum","mean":"average","maximum":"max","minimum":"min"}.get(op,op)
         if op == "count" and operation[2] and operation[2].lower() not in ("rows","items","records"):
             return "I can count rows in each group. Did you want a distinct count instead?", plan
         plan = replace(plan,op=op,field=plan.field if op=="count" else operation[2] or plan.field)

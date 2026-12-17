@@ -1,23 +1,17 @@
 # LIA 2.0 · PI Starter
 
-LIA is expstudios experimental PI engine built around **NTOC (No Training, Only Code)**. It uses inspectable Python procedures, a knowledge graph, templates and explicit conversation state. Run it on a CPU with Python’s standard library. It does not need model weights, a GPU or a hosted inference account.
+LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, Only Code)**. It uses inspectable Python procedures, a knowledge graph, templates and explicit conversation state. Run it on a CPU with Python’s standard library. It does not need model weights, a GPU or a hosted inference account.
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
 
-## Cofriend app downloads
-
-- [Cofriend 1.1.1 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.1.1-windows) — download and extract the ZIP, then open Cofriend.
-- [Cofriend 1.1.1 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.1.1-android) — download and open the APK.
-
-The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The Android package built and installed on an emulator, where the launch check lost its connection. These app downloads use the full template library and an earlier engine snapshot than the Python starter.
-
+[Download LIA with Pulse](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.12) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 ## Start talking to LIA
 
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a11-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a12-py3-none-any.whl
 python -m lia
 ```
 
@@ -29,6 +23,67 @@ python -m lia --reasoning "Write Python code to count words in a string"
 ```
 
 In chat, ask “What did you just suggest?” to recall a previous reply. Type `/why` to inspect the last reply or `/quit` to exit. To persist conversations and saved notes, start with `python -m lia --db lia.db`. Ordinary inference is local. The explicit `/web <query>` command tries keyless DuckDuckGo web results. If those are unavailable, it tries Wikipedia for undated searches and offers a browser link. `/web --recent <query>` requests the past month. Set `COFRIEND_BRAVE_API_KEY` only if you prefer the Brave API.
+
+### Try a conversation
+
+Ask each example in its own chat, then send the follow-up.
+
+| Start | Follow up |
+| --- | --- |
+| My call is at 11:45 am | Move it 30 minutes later |
+| Python group rows by city and median price | Count distinct price |
+| Mira is taller than Ben | Ben is taller than Jo |
+
+For the last example, ask “Is Jo taller than Mira?” and then “Why?”.
+Times are conversation notes. LIA does not access your calendar.
+
+## Pulse music composer
+
+For music, install the optional dependencies from the downloaded wheel in your terminal.
+
+```console
+python -m pip install "lia_pi-2.0.0a12-py3-none-any.whl[music]"
+python -m lia
+```
+
+Alternatively, install from this checkout with `python -m pip install -e ".[music]"` on desktop.
+Pulse uses NumPy for synthesis and FFmpeg for local MP4 export. A system FFmpeg
+with libx264 and AAC takes priority over the imageio-ffmpeg binary.
+The existing 1.1.1 downloads predate this feature. Android export is unsupported.
+
+In a LIA chat, try these messages in order.
+
+```text
+Make a 30-second lofi song with piano and guitar at 88 bpm seed 61
+make it 2 minutes and 30 seconds
+add choir and strings
+remove guitar and drums
+/music remix lofi 12s
+/music remix no drums
+/music variation
+```
+
+For a full track, try `/music lofi piano guitar strings 5m 88 bpm seed 61`.
+Durations accept seconds, minutes or a clock value such as `2:30`. A five-minute
+render can take a while. Pulse changes the harmony, dynamics and instrumentation
+across sections and varies timing and tuning within each phrase.
+
+Choose synthwave, lofi, ambient, house or trap. Use 1–300 whole seconds,
+60–180 BPM, an optional 32-bit unsigned seed and happy or dark harmony.
+Remix reuses the previous composition settings in the same conversation.
+Variation chooses a new seed. Use /music remix to return after changing topics.
+You can layer piano, guitar, strings, bells, flute and choir over the arrangement.
+The choir synthesizes wordless vowels. Lyrics and recorded voices are unsupported.
+Pulse renders all audio and a spectrum animation locally. Files remain in
+`~/Music/LIA` or the folder specified by `LIA_MUSIC_DIR` until you delete them.
+
+## Cofriend app downloads
+
+- [Cofriend 1.1.1 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.1.1-windows) — download and extract the ZIP, then open Cofriend.
+- [Cofriend 1.1.1 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.1.1-android) — download and open the APK.
+
+The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The Android package built and installed on an emulator, where the launch check lost its connection. These app downloads use the full template library and an earlier engine snapshot than the Python starter.
+
 
 ## Work with the source
 
@@ -58,30 +113,3 @@ finally:
 Try supported tasks such as graph questions, revised deadlines, changing item locations, word counting and simple Python list operations. The work is alpha quality. The starter data has limited coverage, so unrelated answers and missed phrasing remain possible. The test suite checks named behaviors in this public edition.
 
 Read [the NTOC and PI specification](NTOC.md) for the architecture. See [Cofriend downloads and release packaging](docs/COFRIEND-RELEASES.md) for the desktop and Android app. The public source is licensed under [GNU GPLv3](LICENSE).
-
-## Pulse music composer
-
-Install from this checkout with `python -m pip install -e ".[music]"` on desktop.
-Pulse uses NumPy for synthesis and FFmpeg for local MP4 export. A system FFmpeg
-with libx264 and AAC takes priority over the imageio-ffmpeg binary.
-The existing 1.1.1 downloads predate this feature. Android export is unsupported.
-
-In a LIA chat, try these messages in order.
-
-```text
-Make a 30-second lofi song with piano and guitar at 88 bpm seed 61
-add choir and strings
-remove guitar and drums
-/music remix lofi 12s
-/music remix no drums
-/music variation
-```
-
-Choose synthwave, lofi, ambient, house or trap. Use 1–30 whole seconds,
-60–180 BPM, an optional 32-bit unsigned seed and happy or dark harmony.
-Remix reuses the previous composition settings in the same conversation.
-Variation chooses a new seed. Use /music remix to return after changing topics.
-You can layer piano, guitar, strings, bells, flute and choir over the arrangement.
-The choir synthesizes wordless vowels. Lyrics and recorded voices are unsupported.
-Pulse renders all audio and a spectrum animation locally. Files remain in
-`~/Music/LIA` or the folder specified by `LIA_MUSIC_DIR` until you delete them.
