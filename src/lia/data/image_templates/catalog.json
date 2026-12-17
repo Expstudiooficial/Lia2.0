@@ -1,0 +1,30 @@
+{
+  "photos": {
+    "galaxy": {
+      "file": "hubble_deep_field.jpg",
+      "credit": "NASA/ESA Hubble eXtreme Deep Field (2012), public domain via scikit-image 0.19.3",
+      "sha256": "3a19c5dd8a927a9334bb1229a6d63711b1c0c767fb27e2286e7c84a3e2c2f5f4"
+    },
+    "rocket": {
+      "file": "rocket.jpg",
+      "credit": "SpaceX, DSCOVR / Falcon 9 (2015), public domain via scikit-image 0.19.3",
+      "sha256": "c2dd0de7c538df8d111e479619b129464d0269d0ae5fd18ca91d33a7fdfea95c"
+    }
+  },
+  "scenes": {
+    "mountains": ["mountain", "mountains", "peaks", "alpine", "lake"],
+    "forest": ["woods", "forest", "pines", "trees"],
+    "city": ["city", "skyline", "buildings", "cityscape"],
+    "ocean": ["sea", "ocean", "beach", "waves"],
+    "desert": ["desert", "sand", "dunes"],
+    "galaxy": ["space", "galaxy", "hubble", "cosmos"],
+    "rocket": ["rocket", "falcon"]
+  },
+  "palettes": {
+    "sunset": ["#42236c", "#ff8c70", "#ffed99", "#a74b66", "#171635"],
+    "night": ["#090e31", "#5683bc", "#fff4d0", "#294678", "#070e25"],
+    "dawn": ["#536daa", "#ffd1aa", "#fff6dd", "#927596", "#233052"],
+    "emerald": ["#123754", "#a9e3ce", "#ffe4a3", "#397882", "#09243b"],
+    "neon": ["#24004b", "#fc408b", "#6df8f0", "#712369", "#12072b"]
+  }
+}

@@ -4,14 +4,14 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
 
-[Download LIA with Pulse](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.12) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.13) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 ## Start talking to LIA
 
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a12-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a13-py3-none-any.whl
 python -m lia
 ```
 
@@ -37,12 +37,32 @@ Ask each example in its own chat, then send the follow-up.
 For the last example, ask “Is Jo taller than Mira?” and then “Why?”.
 Times are conversation notes. LIA does not access your calendar.
 
+## Prism image composer
+
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a13-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
+
+Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
+
+```text
+/image city neon seed 12
+make a soundtrack for it
+transpose it to G major
+make an album cover for it
+/image remix night
+```
+
+Choose mountains, forest, city, ocean or desert for a procedural scene. Use sunset, dawn, night, emerald or neon with wide, portrait or square. Try `/image variation` for another seed. The image composer uses scene rules and palettes, so arbitrary subjects and precise text descriptions may be missed. Files go to `~/Pictures/LIA` or `LIA_IMAGE_DIR`.
+
+The [image catalog](src/lia/data/image_templates/catalog.json) is separate from LIA’s text templates. Two historical photographs are packaged for offline use. Ask for `/image galaxy` or `/image rocket`. Adding `web`, as in `/image web galaxy`, downloads the selected original directly from the pinned archive. LIA sends no chat text. It never writes web results or generated output into the catalog.
+
+The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’s DSCOVR launch photograph (2015). See the [public-domain source notes](https://github.com/scikit-image/scikit-image/blob/v0.19.3/skimage/data/_fetchers.py) and [original checksums](https://github.com/scikit-image/scikit-image/blob/v0.19.3/skimage/data/_registry.py). Prism rejects known generator tags and requires an exact SHA-256 match to a reviewed original. This detects file changes and some generation markers. It cannot determine the origin of arbitrary images from pixels.
+
 ## Pulse music composer
 
-For music, install the optional dependencies from the downloaded wheel in your terminal.
+For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a12-py3-none-any.whl[music]"
+python -m pip install "lia_pi-2.0.0a13-py3-none-any.whl[images,music]"
 python -m lia
 ```
 
@@ -72,7 +92,8 @@ Choose synthwave, lofi, ambient, house or trap. Use 1–300 whole seconds,
 60–180 BPM, an optional 32-bit unsigned seed and happy or dark harmony.
 Remix reuses the previous composition settings in the same conversation.
 Variation chooses a new seed. Use /music remix to return after changing topics.
-You can layer piano, guitar, strings, bells, flute and choir over the arrangement.
+You can layer piano, guitar, marimba, strings, bells, flute and choir over the arrangement.
+Try `/music house marimba D minor 20s` and then `transpose it to G major`.
 The choir synthesizes wordless vowels. Lyrics and recorded voices are unsupported.
 Pulse renders all audio and a spectrum animation locally. Files remain in
 `~/Music/LIA` or the folder specified by `LIA_MUSIC_DIR` until you delete them.

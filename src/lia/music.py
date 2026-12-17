@@ -14,8 +14,11 @@ from .instruments import EDIT, arrange, layers, timbre
 TEMPO = {"synthwave": 108, "lofi": 82, "house": 124, "ambient": 72, "trap": 144}
 HELP = ("Try /music synthwave 20s 110 bpm seed 42. Choose synthwave, lofi, "
         "house, ambient or trap, 1–300 whole seconds (5m max) and 60–180 BPM. "
-        "Add piano, guitar, choir, strings, flute or bells. Use /music remix faster, /music remix no drums or /music variation.")
+        "Add piano, guitar, marimba, choir, strings, flute or bells. Use /music remix faster, /music remix no drums or /music variation.")
 RATE = 44100
+NOTES = {name:i for i,names in enumerate("c c#/db d d#/eb e f f#/gb g g#/ab a a#/bb b".split())
+         for name in names.split("/")}
+KEY = r"([a-g][#b]?) (major|minor)"
 
 
 @dataclass(frozen=True)
@@ -27,9 +30,10 @@ class Song:
     drums: bool = True
     dark: bool = True
     parts: tuple[str, ...] = ()
+    key: str = ""
 
     def __post_init__(self):
-        if (self.style not in TEMPO or not 1 <= self.seconds <= 300
+        if ((self.key and self.key not in NOTES) or self.style not in TEMPO or not 1 <= self.seconds <= 300
                 or not 60 <= self.bpm <= 180 or not 0 <= self.seed < 2**32):
             raise ValueError(HELP)
 
@@ -59,6 +63,9 @@ def duration(q, default):
 
 def parse(text, last=None):
     q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?")).replace("lo-fi", "lofi")
+    transpose = re.fullmatch(r"(?:transpose|switch|change|move)(?: it)? to "+KEY,q)
+    if last and transpose:
+        return replace(last,key=transpose[1],dark=transpose[2]=="minor")
     resize = re.fullmatch(r"(?:make it|extend it to|shorten it to|change (?:it|the duration) to) ((?:\d+[ -]?(?:minutes?|mins?|m|seconds?|secs?|s)(?: and | )?){1,2}|\d+:\d\d)(?: long)?",q)
     if last and resize:
         return replace(last,seconds=duration(resize[1],last.seconds))
@@ -93,11 +100,12 @@ def parse(text, last=None):
     tempo += 12 if "faster" in q else -12 if "slower" in q else 0
     drums = base.drums if style == base.style else style != "ambient"
     parts, drums = layers(q, base.parts, drums)
+    key = re.search(r"\b"+KEY+r"\b",q)
+    dark = False if re.search("bright|happy|uplifting", q) else True if "dark" in q else base.dark
     return Song(style, duration(q, base.seconds),
                 number(r"\b(\d+)\s*bpm\b", tempo),
                 number(r"\bseed (\d+)", secrets.randbits(32) if q in ("variation", "remix it", "remix") else base.seed),
-                drums, False if re.search("bright|happy|uplifting", q) else True if "dark" in q else base.dark,
-                parts)
+                drums, key[2]=="minor" if key else dark, parts, key[1] if key else base.key)
 
 
 def compose(song):
@@ -110,6 +118,8 @@ def compose(song):
     mix = np.zeros((n, 2), dtype=np.float32)
     scale = (0, 2, 3, 5, 7, 8, 10) if song.dark else (0, 2, 4, 5, 7, 9, 11)
     root = rng.randrange(45, 52)
+    if song.key:
+        root = 42 + (NOTES[song.key]-42)%12
     progression = rng.choice([(0, -2, 2, -1), (0, 3, -2, 4), (0, -1, -2, -1)])
     motif = [rng.choice([0, 2, 4, 7]) for _ in range(8)]
     mellow = song.style in ("ambient", "lofi")
@@ -290,6 +300,7 @@ def music_turn(message, previous):
     except (ImportError, OSError, RuntimeError, subprocess.SubprocessError):
         return ("Pulse couldn't export the MP4. Check for NumPy, FFmpeg with H.264 and AAC "
                 "or imageio-ffmpeg, and a writable Music folder."), previous
-    return (f"Pulse · {song.style} · {song.seconds}s · {song.bpm} BPM · seed {song.seed}\n"
+    tonality = f" · {song.key.capitalize()} {'minor' if song.dark else 'major'}" if song.key else ""
+    return (f"Pulse · {song.style} · {song.seconds}s · {song.bpm} BPM{tonality} · seed {song.seed}\n"
             f"Layers: {', '.join(song.parts) or 'synth'} · {'drums' if song.drums else 'no drums'}\n\n"
             f"[Open MP4]({path.as_uri()})\n\n{path}\n\nTry /music remix faster or /music variation."), song

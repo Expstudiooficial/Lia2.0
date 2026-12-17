@@ -2889,20 +2889,45 @@ class LiaEngine:
         _respond_started = _time.monotonic()
         if store_as is None or store_as == message:
             from .music import music_turn
-            previous_song = self._context.get("song") if (
-                self._context.get("last_intent") == "music" or message.lower().startswith("/music")
-            ) else None
-            music = music_turn(message, previous_song)
-            if music:
-                text, song = music
-                self._context.update(song=song, last_intent="music", dialogue=None,
+            from .prism import image_turn, soundtrack
+            active = self._context.get("last_intent")
+            previous_song = self._context.get("song")
+            previous_image = self._context.get("picture")
+            request = message.lower().strip(" .!?")
+            if request in {"what can you create", "what can you generate", "what tools do you have"}:
+                text = ("I can help with chat and Python, compose music with Pulse and draw scenes with Prism. "
+                        "Try /image city neon followed by 'make a soundtrack for it', "
+                        "or /music lofi piano 15s followed by 'make an album cover for it'.")
+                kind, tool = "capabilities", "LIA"
+            elif request in {"make a soundtrack for it", "make music for this image",
+                             "make a soundtrack for this image", "/music from image"}:
+                if previous_image:
+                    text, self._context["song"] = music_turn(soundtrack(previous_image), previous_song)
+                else:
+                    text = "Create a scene with /image first, then ask for a soundtrack."
+                kind, tool = "music", "Pulse"
+            else:
+                art = image_turn(message, previous_image if active == "image" or
+                                 request.startswith("/image") else None, previous_song)
+                kind, tool = None, None
+                if art:
+                    text, self._context["picture"] = art
+                    kind, tool = "image", "Prism"
+                else:
+                    music = music_turn(message, previous_song if active == "music" or
+                                       request.startswith("/music") else None)
+                    if music:
+                        text, self._context["song"] = music
+                        kind, tool = "music", "Pulse"
+            if kind:
+                self._context.update(last_intent=kind, dialogue=None,
                                      last_reply=text, last_user_text=message, last_uncertain=False)
                 mid = None
                 if conversation_id:
                     self.memory.add_message(conversation_id, "user", message)
                     mid = self.memory.add_message(conversation_id, "lia", text)
-                return Response(text, "music", Effort.MEDIUM, message_id=mid,
-                                trace=["composer=Pulse"])
+                return Response(text, kind, Effort.MEDIUM, message_id=mid,
+                                trace=[f"composer={tool}"])
         # /subagents (run 7 focus): NTOC-native helper team with
         # bounded budgets and visible per-agent status/results.
         if parse_subagents_command(message.strip()) is not None:
@@ -6871,6 +6896,7 @@ class LiaEngine:
             "events": self._context.get("events"),
             "orders": self._context.get("orders", {}),
             "song": self._context.get("song"),
+            "picture": self._context.get("picture"),
             "notes": self._context.get("notes", {}),
             "places": self._context.get("places", {}),
             "last_place": self._context.get("last_place"),

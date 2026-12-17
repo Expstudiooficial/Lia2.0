@@ -7,6 +7,7 @@ ALIASES = {
     "strings": "strings|violins?|cellos?",
     "flute": "flutes?",
     "bells": "bells?|chimes",
+    "marimba": "marimbas?",
     "choir": "choir|voices?|vocals?|singing",
 }
 INSTRUMENT = "|".join(ALIASES.values())
@@ -47,6 +48,10 @@ def timbre(kind, t, p, frequency, duration):
             x += np.sin(.23*np.pi*h)/h*np.sin(p*h)*np.exp(-(2+.47*h)*t)
         body = .09*np.sin(2*np.pi*104*t)+.06*np.sin(2*np.pi*208*t)
         return x + body*np.exp(-12*t) + .06*np.sin(2.003*p)*np.exp(-1.7*t)
+    if kind == "marimba":
+        # Tuned bar modes with a short mallet attack and a resonant fundamental.
+        return (np.sin(p)*np.exp(-5*t) + .36*np.sin(4*p)*np.exp(-16*t)
+                + .12*np.sin(9.2*p)*np.exp(-38*t))
     if kind == "bells":
         return (np.sin(p)+.42*np.sin(2.71*p)*np.exp(-4*t)+.18*np.sin(5.43*p))*np.exp(-2*t)
     vibrato = p + .004*frequency/5.3*np.sin(2*np.pi*5.3*t)*np.minimum(1,t*5)
@@ -81,6 +86,10 @@ def arrange(parts, voice, bar, d, beat, end, motif):
                 if j == 7 and bar%16 == 12:
                     continue
                 play(part, j/2, 1.65, .21 if j%2 == 0 else .15, -.22, degree)
+        elif part == "marimba":
+            for j, offset in enumerate((0,.75,1.5,2.25,2.75,3.5)):
+                degree = (0,4,7,9,7,4)[j if bar%8==0 else 5-j]
+                play(part, offset, .95, .25 if j%3==0 else .18, .24*(-1)**j, degree)
         elif part == "guitar":
             rhythm = (0,1.5,2.5,3.5) if bar%8 == 0 else (0,1,2.5)
             for start in rhythm:

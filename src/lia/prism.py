@@ -1,0 +1,223 @@
+"""Prism, a seeded scene composer. The bundled catalog is the only input library."""
+import hashlib
+import io
+import json
+import math
+from functools import lru_cache
+import os
+from pathlib import Path
+import random
+import re
+import secrets
+from dataclasses import dataclass
+
+ROOT = Path(__file__).parent / "data" / "image_templates"
+ARCHIVE = "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.19.3/skimage/data/"
+HELP = ("Try /image forest sunset wide seed 42. Scenes include mountains, forest, "
+        "city, ocean, desert, galaxy and rocket. Use /image web galaxy for a verified "
+        "archive download, /image remix night or /image variation to revise a scene.")
+
+
+@dataclass(frozen=True)
+class Picture:
+    scene: str
+    palette: str
+    shape: str
+    seed: int
+
+
+def verify(data, entry):
+    # Positive generator tags are sufficient to reject, absence is never approval.
+    if re.search(rb"stable diffusion|midjourney|dall[- ]?e|comfyui|trainedalgorithmicmedia|generativefill|adobe firefly", data, re.I):
+        raise ValueError("Image rejected. Generator metadata detected.")
+    if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        raise ValueError("Image rejected. It does not match the reviewed archive.")
+    return data
+
+
+def source(entry, online):
+    if online:
+        from urllib.request import build_opener, HTTPRedirectHandler
+
+        class Direct(HTTPRedirectHandler):
+            def redirect_request(self, *args):
+                return None
+
+        with build_opener(Direct).open(ARCHIVE + entry["file"], timeout=8) as response:
+            data = response.read(2_000_001)
+    else:
+        data = (ROOT / entry["file"]).read_bytes()
+    return verify(data, entry)
+
+
+def plan(q, catalog, last, song):
+    cover = re.fullmatch(r"(?:make |create |generate )?(?:an? )?(?:album )?cover (?:for )?(?:it|my song|that song|the song|my track|the track)", q)
+    command = re.match(r"/image(?: |$)", q)
+    natural = re.match(r"(?:(?:can|could) you )?(?:please )?(?:draw|paint|(?:generate|create|make)(?: me)? (?:an? )?(?:image|picture|illustration|wallpaper|poster)(?: of)?) ", q)
+    edit = last and re.fullmatch(r"(?:make it |change it to )(night|sunset|dawn|emerald|neon|wide|square|portrait)", q)
+    if natural and re.search(r"\b(?:code|python|diagram|function|algorithm|graph|program|app|script)\b",q):
+        return None
+    if not (command or natural or edit or cover):
+        return None
+    if cover or q == "/image cover":
+        if not song:
+            raise ValueError("Make a song in this chat first, then ask for /image cover.")
+        scene = dict(lofi="forest", house="city", synthwave="mountains", trap="desert", ambient="ocean")[song.style]
+        return Picture(scene, "night" if song.dark else "dawn", "square", song.seed), False
+    if command:
+        q = q[command.end():]
+    elif natural:
+        q = q[natural.end():]
+    words = set(re.findall(r"\w+",q))
+    remix = bool(edit or words & {"remix","variation"})
+    if remix and not last:
+        raise ValueError("Create an image in this chat before remixing it.")
+    base = last if remix else Picture("", "sunset", "wide", secrets.randbits(32))
+    scene = next((name for name,aliases in catalog["scenes"].items() if words.intersection(aliases)),base.scene)
+    if not scene or ("web" in words and scene not in catalog["photos"]):
+        raise ValueError(HELP)
+    palette = next((k for k in catalog["palettes"] if k in words), base.palette)
+    shape = next((k for k in ("wide","square","portrait") if k in words),base.shape)
+    match = re.search(r"\bseed (\d{1,10})\b",q)
+    if "seed" in words and not match:
+        raise ValueError(HELP)
+    seed = int(match[1]) if match else secrets.randbits(32) if "variation" in words else base.seed
+    return Picture(scene,palette,shape,seed), "web" in words
+
+
+def draw(spec, catalog, online=False):
+    from PIL import Image, ImageDraw, ImageColor, ImageOps
+    rng = random.Random(spec.seed)
+    w,h = {"wide":(1600,900),"square":(1200,1200),"portrait":(900,1600)}[spec.shape]
+    top, sky, light, mid, ink = map(ImageColor.getrgb,catalog["palettes"][spec.palette])
+    def blend(a,b,t):
+        return tuple(round(x+(y-x)*t) for x,y in zip(a,b))
+    im = Image.new("RGB",(w,h))
+    pen = ImageDraw.Draw(im)
+    horizon = int(h*.67)
+    for y in range(h):
+        pen.line((0,y,w,y),blend(top,sky,min(1,y/horizon)))
+    cx, cy = int(w*rng.uniform(.31,.69)), int(h*.36)
+    radius = int(min(w,h)*.15)
+    for i in range(160):
+        x,y = rng.randrange(w),rng.randrange(horizon)
+        pen.point((x,y),light)
+        if i%15==0:
+            pen.line((x-3,y,x+3,y),light)
+            pen.line((x,y-3,x,y+3),light)
+    entry = catalog["photos"].get(spec.scene)
+    if entry:
+        photo = Image.open(io.BytesIO(source(entry,online)))
+        side = int(min(w,h)*.76)
+        left = (w-side)//2
+        y = (h-side)//2
+        pen.rectangle((0,0,w,h),ink)
+        origin = rng.random()*math.tau
+        for i in range(9):
+            r = side*(.54+i*.035)
+            pen.ellipse((w/2-r,h/2-r,w/2+r,h/2+r),outline=blend(mid,ink,i/10),width=2)
+        for i in range(100):
+            angle = origin+i*math.tau/100
+            x = w/2+math.cos(angle)*side*.66
+            dot_y = h/2+math.sin(angle)*side*.66
+            if rng.random() < .28:
+                pen.ellipse((x-3,dot_y-3,x+3,dot_y+3),light)
+        pen.rectangle((left-6,y-6,left+side+6,y+side+6),light)
+        im.paste(ImageOps.fit(photo,(side,side)),(left,y))
+        for i in range(38):
+            x = left+i*side/38
+            pen.line((x,y+side+16,x,y+side+(33 if i%4==0 else 24)),sky,width=3)
+        return im
+    pen.ellipse((cx-radius,cy-radius,cx+radius,cy+radius),light)
+    for j in range(4):
+        color = blend(mid,ink,j/3)
+        phase = rng.random()*6
+        if spec.scene == "city":
+            x = -10
+            while x<w:
+                width = rng.randint(32,90)
+                y = horizon-int(h*rng.uniform(.08,.38)*(1-j*.2))
+                pen.rectangle((x,y,x+width,horizon),color)
+                if rng.random()<.25:
+                    pen.line((x+15,y,x+15,y-42),color,width=3)
+                for a in range(x+6,x+width-6,10):
+                    for b in range(y+10,horizon,15):
+                        if rng.random()<.26:
+                            pen.rectangle((a,b,a+3,b+6),blend(color,light,.7))
+                x += width+4
+            continue
+        points = []
+        rough = 0
+        for x in range(-4,w+5,4):
+            rough = .96*rough+rng.uniform(-5,5)
+            level = .43+.067*j+.056*math.sin(phase+x/w*6)+.02*math.sin(phase+x/w*11)
+            if spec.scene=="ocean":
+                level = .56+.034*j+.012*math.sin(phase+x/w*14)
+            y = int(level*h+(rough if spec.scene in ("mountains","forest") else 0))
+            points.append((x,y))
+        pen.polygon(points+[(w,h),(0,h)],color)
+        if spec.scene=="forest":
+            for x,y in points[::3]:
+                height = rng.randint(17,45)*(1+j*.6)
+                for k in range(3):
+                    a = y-height+k*height*.22
+                    b = (k+2)*height*.045
+                    pen.polygon([(x,a),(x-b,a+.56*height),(x+b,a+.56*height)],color)
+    if spec.scene!="desert":
+        # Broken reflections sample a mirrored scanline with increasing displacement.
+        pixels=im.load()
+        for y in range(horizon,h):
+            depth=(y-horizon)/(h-horizon)
+            sy = horizon-1-(y-horizon)
+            pen.line((0,y,w,y),blend(mid,ink,depth))
+            for x in range(0,w,12):
+                dx = int(rng.gauss(0,3+depth*18))
+                color = pixels[max(0,min(w-1,x+dx)),sy]
+                if abs(x-cx)<rng.random()*radius*(1.2-depth) and rng.random()<.21:
+                    color = light
+                pen.line((x,y,x+rng.randint(6,23),y),blend(color,ink,.18+.44*depth))
+    return im
+
+
+@lru_cache(maxsize=1)
+def library():
+    return json.loads((ROOT/"catalog.json").read_text(encoding="utf8"))
+
+
+def soundtrack(spec):
+    style = {"city":"house", "forest":"lofi", "mountains":"synthwave",
+             "desert":"trap","ocean":"ambient","galaxy":"ambient","rocket":"synthwave"}[spec.scene]
+    parts = {"city":"marimba", "forest":"piano guitar", "ocean":"flute strings",
+             "galaxy":"choir bells"}.get(spec.scene,"strings marimba")
+    key = "d minor" if spec.palette in ("night","neon") else "g major"
+    return f"/music {style} {parts} {key} 20s seed {spec.seed}"
+
+
+def image_turn(text, last, song):
+    q = " ".join(text.lower().strip(" .!?").split())
+    if not q.startswith(("/image","draw ","paint ","make ","create ","generate ","change ","cover ","can you ","could you ","please ")):
+        return None
+    try:
+        catalog = library()
+        request = plan(q,catalog,last,song)
+        if not request:
+            return None
+        spec,online = request
+        im = draw(spec,catalog,online)
+        folder = Path(os.getenv("LIA_IMAGE_DIR") or Path.home()/"Pictures"/"LIA").expanduser().resolve()
+        folder.mkdir(parents=True,exist_ok=True)
+        path = folder/f"Prism-{spec.scene}-{spec.seed}-{secrets.token_hex(4)}.png"
+        from PIL.PngImagePlugin import PngInfo
+        info = PngInfo()
+        info.add_text("Software","LIA Prism procedural render")
+        credit = catalog["photos"].get(spec.scene,{}).get("credit","")
+        info.add_text("Source",credit)
+        im.save(path,pnginfo=info)
+        return (f"Prism · {spec.scene} · {spec.palette} · {spec.shape} · seed {spec.seed}\n\n"
+                f"[Open PNG]({path.as_uri()})\n\n{path}\n\n{credit}"),spec
+    except ImportError:
+        return "Prism requires Pillow. Install the images extra for LIA.",last
+    except ValueError as exc:
+        return str(exc),last
+    except OSError:
+        return "Prism couldn't read the verified source or save the PNG. Try an offline scene.",last

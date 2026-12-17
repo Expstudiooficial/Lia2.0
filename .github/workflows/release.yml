@@ -38,16 +38,24 @@ jobs:
           else:
               print(f"::notice::Live keyless search provider: {result.provider}; results: {len(result.sources)}")
           PYTHON
-      - name: Render the five-minute Pulse demo from the installed wheel
+      - name: Render a Prism scene and Pulse soundtrack from the installed wheel
         env:
           LIA_MIN_THINK: '0'
+          LIA_IMAGE_DIR: ${{ runner.temp }}/prism
           LIA_MUSIC_DIR: ${{ runner.temp }}/pulse
         run: |
           set -euo pipefail
           py="$RUNNER_TEMP/lia-release/bin/python"
-          "$py" -m pip install numpy imageio-ffmpeg
-          "$py" -m lia '/music lofi piano guitar strings 5m 88 bpm seed 61'
-          mv "$LIA_MUSIC_DIR"/Pulse-*.mp4 dist/Pulse-Afterglow.mp4
+          "$py" -m pip install numpy imageio-ffmpeg Pillow
+          "$py" -m unittest discover -s tests -p test_prism.py
+          "$py" - <<'PYTHON'
+          from lia import LiaEngine
+          engine = LiaEngine()
+          for prompt in ["/image city neon seed 12", "make a soundtrack for it"]:
+              print(engine.respond(prompt).text)
+          PYTHON
+          mv "$LIA_IMAGE_DIR"/Prism-*.png dist/Prism-City.png
+          mv "$LIA_MUSIC_DIR"/Pulse-*.mp4 dist/Pulse-City.mp4
       - name: Publish the wheel with its SHA-256 checksum
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,7 +63,7 @@ jobs:
           set -euo pipefail
           cd dist
           wheel=$(basename ./*.whl)
-          sha256sum "$wheel" Pulse-Afterglow.mp4 > SHA256SUMS.txt
+          sha256sum "$wheel" Prism-City.png Pulse-City.mp4 > SHA256SUMS.txt
           cat > "$RUNNER_TEMP/lia-notes.md" <<NOTES
           LIA is a local NTOC/PI starter engine under GPLv3. This release includes the terminal client, 383 starter templates and seed knowledge. Python 3.10+ is supported, with no runtime dependencies.
 
@@ -64,11 +72,11 @@ jobs:
               python -m pip install $wheel
               python -m lia
 
-          For Pulse music, install "$wheel[music]" instead. Try /music lofi piano guitar strings 5m 88 bpm seed 61 to recreate the attached Afterglow demo.
+          For images and music, install "$wheel[images,music]". Try /image city neon seed 12 and then ask LIA to make a soundtrack for it.
 
           Use /why in chat to inspect the last reply. Cofriend app downloads have their own release tracks.
           NOTES
           tag="lia-v$LIA_RELEASE_VERSION"
-          gh release create "$tag" "$wheel" Pulse-Afterglow.mp4 SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "LIA $LIA_RELEASE_VERSION · PI Starter" \
+          gh release create "$tag" "$wheel" Prism-City.png Pulse-City.mp4 SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "LIA $LIA_RELEASE_VERSION · Prism and Pulse" \
             --notes-file "$RUNNER_TEMP/lia-notes.md" --prerelease
