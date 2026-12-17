@@ -25,18 +25,23 @@ class Pipeline:
     limit: int | None = None
     projection: str = ""
     tests: bool = False
+    additional_filters: tuple = ()
 
     def example(self):
         """Reference output computed without evaluating generated source."""
         values = [self.threshold + i for i in (3, -1, 0, 1, 2, -2)]
         if self.records:
-            values = [{k: (n if k == self.field else i if k == self.key else f"item{i}")
-                       for k in sorted({self.field, self.key, self.projection} - {""})}
+            numeric_fields = {self.field, self.key} | {f for f, _, _ in self.additional_filters}
+            values = [{k: (n if k in numeric_fields else f"item{i}")
+                       for k in sorted(numeric_fields | {self.projection} - {""}) if k}
                       for i, n in enumerate(values)]
         result = []
         for value in values:
             number = value[self.field] if self.field else value
             if self.comparison and not OPS[self.comparison](number, self.threshold):
+                continue
+            if any(not OPS[op](value[field] if field else value, threshold)
+                   for field, op, threshold in self.additional_filters):
                 continue
             if self.parity and (number % 2 == 0) != (self.parity == "even"):
                 continue
@@ -56,6 +61,9 @@ class Pipeline:
             lhs = f"item[{self.field!r}]" if self.field else "item"
             lines += [f"        if not ({lhs} {self.comparison} {self.threshold}):",
                       "            continue"]
+        for field, op, threshold in self.additional_filters:
+            lhs = f"item[{field!r}]" if field else "item"
+            lines += [f"        if not ({lhs} {op} {threshold}):", "            continue"]
         if self.parity:
             lines += [f"        if item % 2 != {int(self.parity == 'odd')}:",
                       "            continue"]
@@ -98,7 +106,7 @@ def pipeline_turn(raw, previous):
         return None
     if fresh and re.search(r"\b(filter(?:s|ed|ing)?|sort(?:s|ed|ing)?|keep|select|extract|(?:even|odd) (?:numbers|integers|values)|top|largest|smallest|highest|lowest)\b", q):
         spec = Pipeline(records=bool(re.search(r"\b(records?|rows?|dicts?|dictionaries|objects?)\b", q)))
-    elif isinstance(previous, Pipeline) and re.fullmatch(rf"(?:by )?{FIELD}\s*(?:>=|<=|==|!=|>|<)\s*-?\d{{1,12}}", q):
+    elif isinstance(previous, Pipeline) and re.fullmatch(rf"(?:(?:and|also|by) )?{FIELD}\s*(?:>=|<=|==|!=|>|<)\s*-?\d{{1,12}}", q):
         spec = previous
     elif isinstance(previous, Pipeline) and re.fullmatch(rf"by {FIELD}", q):
         spec = previous
@@ -111,18 +119,23 @@ def pipeline_turn(raw, previous):
     else:
         return None
     if re.search(r"\b(or|not|don't|without|except)\b", q):
-        return "I need a single positive filter. Which values should I keep?", previous
+        return "I can combine positive conditions with 'and'. How should I handle the alternatives or exclusions?", previous
     comparisons = list(re.finditer(
         rf"(?:(\b{FIELD})\s*)?(>=|<=|!=|==|>|<|\b(?:{'|'.join(WORDS)})\b)\s*(-?\d{{1,12}})(?![\d.])",
         raw, re.I))
-    if len(comparisons) > 1:
-        return "I can apply one numeric threshold here. Which boundary matters most?", previous
     if comparisons:
-        key, op, n = comparisons[0].groups()
-        if spec.records and (not key or key.lower() in {"where", "with", "and", "records", "rows"}):
-            return "Which field contains the number to compare?", previous
-        spec = replace(spec, field=key if spec.records else "", comparison=WORDS.get(op.lower(), op),
-                       threshold=int(n))
+        filters = []
+        for match in comparisons:
+            key, op, n = match.groups()
+            if spec.records and (not key or key.lower() in {"where", "with", "and", "records", "rows"}):
+                return "Which field contains the number to compare?", previous
+            filters.append((key if spec.records else "", WORDS.get(op.lower(), op), int(n)))
+        if not fresh and re.match(r"\s*(?:and|also)\b", raw, re.I) and spec.comparison:
+            spec = replace(spec, additional_filters=spec.additional_filters + tuple(filters))
+        else:
+            field, op, threshold = filters[0]
+            spec = replace(spec, field=field, comparison=op, threshold=threshold,
+                           additional_filters=tuple(filters[1:]))
     parity = re.search(r"\b(odd|even)\b", q)
     transform = re.search(r"\b(square|cube)d?\b", q)
     if spec.records and (parity or transform):
