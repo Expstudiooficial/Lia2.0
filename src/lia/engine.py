@@ -2887,6 +2887,18 @@ class LiaEngine:
                         conversation_id: Optional[str] = None,
                         store_as: Optional[str] = None) -> Response:
         _respond_started = _time.monotonic()
+        if store_as is None or store_as == message:
+            from .music import music_turn
+            music = music_turn(message, self._context.get("song"))
+            if music:
+                text, song = music
+                self._context["song"] = song
+                mid = None
+                if conversation_id:
+                    self.memory.add_message(conversation_id, "user", message)
+                    mid = self.memory.add_message(conversation_id, "lia", text)
+                return Response(text, "music", Effort.MEDIUM, message_id=mid,
+                                trace=["composer=Pulse"])
         # /subagents (run 7 focus): NTOC-native helper team with
         # bounded budgets and visible per-agent status/results.
         if parse_subagents_command(message.strip()) is not None:
