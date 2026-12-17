@@ -9,10 +9,12 @@ import shutil
 import subprocess
 import tempfile
 
+from .instruments import EDIT, arrange, layers, timbre
+
 TEMPO = {"synthwave": 108, "lofi": 82, "house": 124, "ambient": 72, "trap": 144}
 HELP = ("Try /music synthwave 20s 110 bpm seed 42. Choose synthwave, lofi, "
         "house, ambient or trap, 1–30 whole seconds and 60–180 BPM. "
-        "Use /music remix faster, /music remix no drums or /music variation.")
+        "Add piano, guitar, choir, strings, flute or bells. Use /music remix faster, /music remix no drums or /music variation.")
 RATE = 44100
 
 
@@ -24,6 +26,7 @@ class Song:
     seed: int
     drums: bool = True
     dark: bool = True
+    parts: tuple[str, ...] = ()
 
     def __post_init__(self):
         if (self.style not in TEMPO or not 1 <= self.seconds <= 30
@@ -42,17 +45,17 @@ def parse(text, last=None):
             r"(?:(?:can|could|would) you )?(?:please )?(?:make|generate|compose|create|produce)"
             r"(?: me)?(?: [\w-]+){0,8} (?:music|track|song|instrumental|beat)"
             r"(?: (?:for |at |in |with |please|no |without |\d).*)?", q):
-        if not last or not re.fullmatch(r"(?:remix it|make it (?:faster|slower|darker|brighter)|remove the drums)", q):
+        if not last or not (re.fullmatch(EDIT, q) or re.fullmatch(r"(?:remix it|make it (?:faster|slower|darker|brighter)|remove the drums)", q)):
             return None
-    if re.search(r"\b(?:lyrics|vocals|singing|code|script|playlist|player|app|video game)\b", q):
-        if not command and not re.search(r"\b(lyrics|vocals|singing)\b", q):
+    if re.search(r"\b(?:lyrics|words|code|script|playlist|player|app|video game)\b", q):
+        if not command and not re.search(r"\b(lyrics|words)\b", q):
             return None
-        raise ValueError("Pulse makes instrumentals only. " + HELP)
+        raise ValueError("Pulse can sing wordless vowels only. " + HELP)
     if not command and re.search(r"\b(?:not|never|don't|how to|that plays|that makes)\b", q):
         return None
-    if re.search(r"\b(?:rock|metal|jazz|classical|country|reggae|orchestral|guitar|piano)\b", q):
+    if re.search(r"\b(?:rock|metal|jazz|classical|country|reggae|orchestral)\b", q):
         raise ValueError(HELP)
-    edit = bool(re.match(r"(remix|variation|make it|remove the drums)\b", q))
+    edit = bool(re.fullmatch(EDIT, q) or re.match(r"(remix|variation|make it|remove the drums)\b", q))
     if edit and not last:
         raise ValueError("Create a track in this chat first. " + HELP)
     if re.search(r"\b(?:minutes?|mins?|hours?)\b|[.-]\d|\d+\s*m\b|\d+:\d+", q):
@@ -67,12 +70,12 @@ def parse(text, last=None):
     tempo = base.bpm if style == base.style else TEMPO[style]
     tempo += 12 if "faster" in q else -12 if "slower" in q else 0
     drums = base.drums if style == base.style else style != "ambient"
-    if "drums" in q:
-        drums = not re.search(r"(?:no|without|remove)(?: the)? drums", q)
+    parts, drums = layers(q, base.parts, drums)
     return Song(style, number(r"\b(\d+)[ -]?(?:s|secs?|seconds?)\b", base.seconds),
                 number(r"\b(\d+)\s*bpm\b", tempo),
                 number(r"\bseed (\d+)", secrets.randbits(32) if q in ("variation", "remix it", "remix") else base.seed),
-                drums, False if re.search("bright|happy|uplifting", q) else True if "dark" in q else base.dark)
+                drums, False if re.search("bright|happy|uplifting", q) else True if "dark" in q else base.dark,
+                parts)
 
 
 def compose(song):
@@ -96,7 +99,9 @@ def compose(song):
         t = np.arange(min(n-i, int(length * RATE))) / RATE
         pitch = root + 12 * (degree // 7) + scale[degree % 7]
         p = 2*np.pi*440*2**((pitch-69)/12)*t
-        if kind == "kick":
+        if kind in song.parts:
+            x = timbre(kind, t, p, 440*2**((pitch-69)/12), length)
+        elif kind == "kick":
             x = np.sin(2*np.pi*(49*t + 1.65*(1-np.exp(-65*t))))*np.exp(-10*t)
         elif kind in ("hat", "snare"):
             z = noise.standard_normal(len(t)+1)
@@ -116,8 +121,9 @@ def compose(song):
     end = max(1, int(beats)-2)
     for bar in range(0, end, 4):
         d = progression[(bar//4)%4]
+        arrange(song.parts, voice, bar, d, beat, end, motif)
         for j in range(4):
-            voice(bar*beat, beat*4.6, .12, (j-1.5)*.33, "pad", d+j*2)
+            voice(bar*beat, beat*4.6, .045 if song.parts else .12, (j-1.5)*.33, "pad", d+j*2)
         for k in range(8):
             b = bar + k/2
             if b >= end:
@@ -127,7 +133,7 @@ def compose(song):
                 voice(t, beat*.72, .29, 0, "bass", d-7)
             if k in (0,3,5) or (bar >= 4 and k in (2,6) and not mellow):
                 note = motif[k if bar%8 == 0 else 7-k]
-                voice(t, beat*1.7, .19, .23*(-1)**k, "lead", d+7+note)
+                voice(t, beat*1.7, .055 if song.parts else .19, .23*(-1)**k, "lead", d+7+note)
             if song.drums and (bar or beats < 12 or k == 0):
                 if k in {"house": (0,2,4,6), "trap": (0,3,7)}.get(song.style,(0,4,5)):
                     voice(t,.4,.65,0,"kick")
@@ -226,5 +232,6 @@ def music_turn(message, previous):
     except (ImportError, OSError, RuntimeError, subprocess.SubprocessError):
         return ("Pulse couldn't export the MP4. Check for NumPy, FFmpeg with H.264 and AAC "
                 "or imageio-ffmpeg, and a writable Music folder."), previous
-    return (f"Pulse · {song.style} · {song.seconds}s · {song.bpm} BPM · seed {song.seed}\n\n"
+    return (f"Pulse · {song.style} · {song.seconds}s · {song.bpm} BPM · seed {song.seed}\n"
+            f"Layers: {', '.join(song.parts) or 'synth'} · {'drums' if song.drums else 'no drums'}\n\n"
             f"[Open MP4]({path.as_uri()})\n\n{path}\n\nTry /music remix faster or /music variation."), song

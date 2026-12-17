@@ -2889,10 +2889,14 @@ class LiaEngine:
         _respond_started = _time.monotonic()
         if store_as is None or store_as == message:
             from .music import music_turn
-            music = music_turn(message, self._context.get("song"))
+            previous_song = self._context.get("song") if (
+                self._context.get("last_intent") == "music" or message.lower().startswith("/music")
+            ) else None
+            music = music_turn(message, previous_song)
             if music:
                 text, song = music
-                self._context["song"] = song
+                self._context.update(song=song, last_intent="music", dialogue=None,
+                                     last_reply=text, last_user_text=message, last_uncertain=False)
                 mid = None
                 if conversation_id:
                     self.memory.add_message(conversation_id, "user", message)
@@ -6864,6 +6868,9 @@ class LiaEngine:
         self._context = {
             "last_intent": intent.name,
             "dialogue": dialogue,
+            "events": self._context.get("events"),
+            "orders": self._context.get("orders", {}),
+            "song": self._context.get("song"),
             "notes": self._context.get("notes", {}),
             "places": self._context.get("places", {}),
             "last_place": self._context.get("last_place"),

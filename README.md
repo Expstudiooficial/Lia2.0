@@ -59,7 +59,7 @@ Try supported tasks such as graph questions, revised deadlines, changing item lo
 
 Read [the NTOC and PI specification](NTOC.md) for the architecture. See [Cofriend downloads and release packaging](docs/COFRIEND-RELEASES.md) for the desktop and Android app. The public source is licensed under [GNU GPLv3](LICENSE).
 
-## Pulse instrumental composer
+## Pulse music composer
 
 Install from this checkout with `python -m pip install -e ".[music]"` on desktop.
 Pulse uses NumPy for synthesis and FFmpeg for local MP4 export. A system FFmpeg
@@ -69,7 +69,9 @@ The existing 1.1.1 downloads predate this feature. Android export is unsupported
 In a LIA chat, try these messages in order.
 
 ```text
-Make me a 30-second synthwave song at 112 bpm seed 83
+Make a 30-second lofi song with piano and guitar at 88 bpm seed 61
+add choir and strings
+remove guitar and drums
 /music remix lofi 12s
 /music remix no drums
 /music variation
@@ -78,7 +80,8 @@ Make me a 30-second synthwave song at 112 bpm seed 83
 Choose synthwave, lofi, ambient, house or trap. Use 1–30 whole seconds,
 60–180 BPM, an optional 32-bit unsigned seed and happy or dark harmony.
 Remix reuses the previous composition settings in the same conversation.
-Variation chooses a new seed. Use these commands before changing topics.
-Pulse synthesizes instruments and a spectrum animation locally. It cannot
-sing or interpret arbitrary musical descriptions. Files remain in
+Variation chooses a new seed. Use /music remix to return after changing topics.
+You can layer piano, guitar, strings, bells, flute and choir over the arrangement.
+The choir synthesizes wordless vowels. Lyrics and recorded voices are unsupported.
+Pulse renders all audio and a spectrum animation locally. Files remain in
 `~/Music/LIA` or the folder specified by `LIA_MUSIC_DIR` until you delete them.

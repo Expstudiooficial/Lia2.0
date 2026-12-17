@@ -172,6 +172,10 @@ def _social_turn(q, previous):
 
 def plan_turn(message, context):
     """Return text, intent, language and bounded next-turn state, or defer."""
+    from .grouping import diagnose, grouping
+    diagnostic = diagnose(message)
+    if diagnostic:
+        return diagnostic, "how_to_code", "en", None
     if len(message) > 500 or '\n' in message:
         return None
     q = normalize(message).strip(" .!?")
@@ -179,6 +183,13 @@ def plan_turn(message, context):
     from .pipelines import pipeline_turn
     from .explanations import explain_turn
     state = context.get("dialogue")
+    from .conversation_skills import conversation
+    group = grouping(message, state)
+    if group:
+        return group[0], "how_to_code", "en", group[1]
+    chat = conversation(message, context)
+    if chat:
+        return chat[0], "smalltalk", "en", chat[1]
     social = _social_turn(q, state)
     if social:
         return social
