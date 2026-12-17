@@ -4,14 +4,14 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
 
-[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.13) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.14) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 ## Start talking to LIA
 
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a13-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a14-py3-none-any.whl
 python -m lia
 ```
 
@@ -37,9 +37,33 @@ Ask each example in its own chat, then send the follow-up.
 For the last example, ask “Is Jo taller than Mira?” and then “Why?”.
 Times are conversation notes. LIA does not access your calendar.
 
+## Make a scene and soundtrack in one chat
+
+Install the images and music extras below. Try these messages in sequence.
+
+```text
+/image forest night seed 215
+add northern lights
+make a soundtrack for it
+what did we make?
+export it as wav
+set the tempo to 96 bpm
+/image remix snow
+```
+
+Prism supports one sky effect at a time on illustrated scenes. Try rain, snow,
+aurora or clear. Pulse uses the scene as the video background and selects
+instrument layers from the scene and weather. It fits the picture to a wide
+frame, so a square or portrait image will be cropped.
+
+Use `show my creative settings` to see the last scene and song in the current
+chat session. A WAV export uses 44.1 kHz stereo 16-bit PCM. The chosen output
+format stays active for song edits. Use `/music remix mp4` to return to video.
+To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy installed.
+
 ## Prism image composer
 
-From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a13-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a14-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
 
 Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
 
@@ -62,7 +86,7 @@ The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’
 For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a13-py3-none-any.whl[images,music]"
+python -m pip install "lia_pi-2.0.0a14-py3-none-any.whl[images,music]"
 python -m lia
 ```
 

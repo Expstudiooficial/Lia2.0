@@ -2894,7 +2894,24 @@ class LiaEngine:
             previous_song = self._context.get("song")
             previous_image = self._context.get("picture")
             request = message.lower().strip(" .!?")
-            if request in {"what can you create", "what can you generate", "what tools do you have"}:
+            if request in {"what did we make", "show my settings", "what settings did you use",
+                           "what did we create", "show my creative settings"}:
+                summary = []
+                if previous_image:
+                    pic = previous_image
+                    summary.append(f"Prism · {pic.scene}, {pic.palette}, {pic.weather}, {pic.shape}, seed {pic.seed}")
+                if previous_song:
+                    song = previous_song
+                    layers = ", ".join(song.parts) or "synth"
+                    key = song.key.capitalize() or "seeded key"
+                    summary.append(f"Pulse · {song.style}, {song.seconds}s, {song.bpm} BPM, {key} "
+                                   f"{'minor' if song.dark else 'major'}, {layers}, "
+                                   f"{'drums' if song.drums else 'no drums'}, {song.output}, seed {song.seed}")
+                    if song.backdrop:
+                        summary.append(f"Video scene: {song.backdrop.scene}, {song.backdrop.weather}, seed {song.backdrop.seed}")
+                text = "\n\n".join(summary) or "No music or images created in this chat yet."
+                kind, tool = "creative_recall", "LIA"
+            elif request in {"what can you create", "what can you generate", "what tools do you have"}:
                 text = ("I can help with chat and Python, compose music with Pulse and draw scenes with Prism. "
                         "Try /image city neon followed by 'make a soundtrack for it', "
                         "or /music lofi piano 15s followed by 'make an album cover for it'.")
@@ -2902,7 +2919,7 @@ class LiaEngine:
             elif request in {"make a soundtrack for it", "make music for this image",
                              "make a soundtrack for this image", "/music from image"}:
                 if previous_image:
-                    text, self._context["song"] = music_turn(soundtrack(previous_image), previous_song)
+                    text, self._context["song"] = music_turn(soundtrack(previous_image), previous_song, backdrop=previous_image)
                 else:
                     text = "Create a scene with /image first, then ask for a soundtrack."
                 kind, tool = "music", "Pulse"
@@ -2914,13 +2931,14 @@ class LiaEngine:
                     text, self._context["picture"] = art
                     kind, tool = "image", "Prism"
                 else:
-                    music = music_turn(message, previous_song if active == "music" or
+                    explicit_song = re.fullmatch(r"(?:export|save) the (?:song|track) (?:as |to )?(?:a )?(?:wav|mp4)",request)
+                    music = music_turn(message, previous_song if active == "music" or explicit_song or
                                        request.startswith("/music") else None)
                     if music:
                         text, self._context["song"] = music
                         kind, tool = "music", "Pulse"
             if kind:
-                self._context.update(last_intent=kind, dialogue=None,
+                self._context.update(last_intent=active if kind=="creative_recall" else kind, dialogue=None,
                                      last_reply=text, last_user_text=message, last_uncertain=False)
                 mid = None
                 if conversation_id:

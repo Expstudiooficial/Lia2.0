@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
+from .prism import Picture
 from .instruments import EDIT, arrange, layers, timbre
 
 TEMPO = {"synthwave": 108, "lofi": 82, "house": 124, "ambient": 72, "trap": 144}
@@ -31,9 +32,11 @@ class Song:
     dark: bool = True
     parts: tuple[str, ...] = ()
     key: str = ""
+    backdrop: Picture | None = None
+    output: str = "mp4"
 
     def __post_init__(self):
-        if ((self.key and self.key not in NOTES) or self.style not in TEMPO or not 1 <= self.seconds <= 300
+        if (self.output not in ("mp4","wav") or (self.key and self.key not in NOTES) or self.style not in TEMPO or not 1 <= self.seconds <= 300
                 or not 60 <= self.bpm <= 180 or not 0 <= self.seed < 2**32):
             raise ValueError(HELP)
 
@@ -63,6 +66,12 @@ def duration(q, default):
 
 def parse(text, last=None):
     q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?")).replace("lo-fi", "lofi")
+    export = re.fullmatch(r"(?:export|save)(?: it| the song| the track)? (?:as |to )?(?:a )?(wav|mp4)",q)
+    if last and export:
+        return replace(last,output=export[1])
+    tempo_edit = re.fullmatch(r"(?:set (?:the )?tempo to|make it|change it to) (\d+) bpm",q)
+    if last and tempo_edit:
+        return replace(last,bpm=int(tempo_edit[1]))
     transpose = re.fullmatch(r"(?:transpose|switch|change|move)(?: it)? to "+KEY,q)
     if last and transpose:
         return replace(last,key=transpose[1],dark=transpose[2]=="minor")
@@ -102,10 +111,14 @@ def parse(text, last=None):
     parts, drums = layers(q, base.parts, drums)
     key = re.search(r"\b"+KEY+r"\b",q)
     dark = False if re.search("bright|happy|uplifting", q) else True if "dark" in q else base.dark
+    formats = set(re.findall(r"\b(?:wav|mp4)\b",q))
+    if len(formats)>1:
+        raise ValueError("Choose WAV or MP4 for this export.")
     return Song(style, duration(q, base.seconds),
                 number(r"\b(\d+)\s*bpm\b", tempo),
                 number(r"\bseed (\d+)", secrets.randbits(32) if q in ("variation", "remix it", "remix") else base.seed),
-                drums, key[2]=="minor" if key else dark, parts, key[1] if key else base.key)
+                drums, key[2]=="minor" if key else dark, parts, key[1] if key else base.key,
+                base.backdrop, next(iter(formats),base.output))
 
 
 def compose(song):
@@ -240,6 +253,12 @@ def frames(song, samples):
     glow = 0
     bars = np.zeros(48)
     colors = np.linspace([255,213,122],[255,46,127],360)
+    if song.backdrop:
+        from PIL import Image, ImageOps
+        from .prism import draw, library
+        poster = draw(song.backdrop,library())
+        sky = np.array(ImageOps.fit(poster,(640,360),method=Image.Resampling.LANCZOS))
+        sky[240:] = (sky[240:]*np.linspace(1,.32,120)[:,None,None]).astype("uint8")
     for frame in range(song.seconds*24):
         start = frame*RATE//24
         chunk = samples[start:start+2048].mean(axis=1)/32768
@@ -247,9 +266,10 @@ def frames(song, samples):
         bars = np.maximum(.84*bars,np.log1p(fft[np.geomspace(2,450,48).astype(int)])*9)
         glow = max(glow*.81,min(1,fft[2:5].max()/115))
         image = sky.copy()
-        sun = (r < 90+6*glow) & ((y < 160) | ((y+frame//3)%10 > (y-160)/16))
-        yy, xx = np.where(sun & ~mask)
-        image[yy, xx] = colors[yy]
+        if not song.backdrop:
+            sun = (r < 90+6*glow) & ((y < 160) | ((y+frame//3)%10 > (y-160)/16))
+            yy, xx = np.where(sun & ~mask)
+            image[yy, xx] = colors[yy]
         for j,h in enumerate(bars):
             col = 178+6*j
             image[306-int(h):308,col:col+4] = [95+3*j,230-2*j,255]
@@ -259,18 +279,24 @@ def frames(song, samples):
 
 
 def render(song, directory):
-    encoder = shutil.which("ffmpeg")
-    if not encoder:
-        from imageio_ffmpeg import get_ffmpeg_exe
-        encoder = get_ffmpeg_exe()
     audio = compose(song)
     folder = Path(directory).expanduser().resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    name = f"Pulse-{song.style}-{song.seed}-{secrets.token_hex(4)}.mp4"
+    name = f"Pulse-{song.style}-{song.seed}-{secrets.token_hex(4)}.{song.output}"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        target = Path(tmp)/name
+        if song.output == "wav":
+            import wave
+            with wave.open(str(target),"wb") as stream:
+                stream.setparams((2,2,RATE,len(audio),"NONE","not compressed"))
+                stream.writeframes(memoryview(audio).cast("B"))
+            return target.replace(folder/name)
+        encoder = shutil.which("ffmpeg")
+        if not encoder:
+            from imageio_ffmpeg import get_ffmpeg_exe
+            encoder = get_ffmpeg_exe()
         pcm = Path(tmp)/"song.pcm"
         audio.tofile(pcm)
-        target = Path(tmp)/name
         args = [encoder, "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                 "-s", "640x360", "-r", "24", "-i", "-", "-f", "s16le", "-ar", str(RATE),
                 "-ac", "2", "-i", str(pcm), "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -289,18 +315,22 @@ def render(song, directory):
         return target.replace(folder/name)
 
 
-def music_turn(message, previous):
+def music_turn(message, previous, *, backdrop=None):
     try:
         song = parse(message, previous)
         if song is None:
             return None
+        if backdrop is not None:
+            song = replace(song,backdrop=backdrop)
         path = render(song, os.getenv("LIA_MUSIC_DIR") or Path.home()/"Music"/"LIA")
     except ValueError as exc:
         return str(exc), previous
     except (ImportError, OSError, RuntimeError, subprocess.SubprocessError):
+        if song.output == "wav":
+            return "Pulse couldn't export WAV. Check NumPy and the Music folder.",previous
         return ("Pulse couldn't export the MP4. Check for NumPy, FFmpeg with H.264 and AAC "
                 "or imageio-ffmpeg, and a writable Music folder."), previous
     tonality = f" · {song.key.capitalize()} {'minor' if song.dark else 'major'}" if song.key else ""
     return (f"Pulse · {song.style} · {song.seconds}s · {song.bpm} BPM{tonality} · seed {song.seed}\n"
             f"Layers: {', '.join(song.parts) or 'synth'} · {'drums' if song.drums else 'no drums'}\n\n"
-            f"[Open MP4]({path.as_uri()})\n\n{path}\n\nTry /music remix faster or /music variation."), song
+            f"[Open {song.output.upper()}]({path.as_uri()})\n\n{path}\n\nTry /music remix faster or /music variation."), song

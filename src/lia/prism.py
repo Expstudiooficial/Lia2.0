@@ -24,6 +24,7 @@ class Picture:
     palette: str
     shape: str
     seed: int
+    weather: str = "clear"
 
 
 def verify(data, entry):
@@ -55,9 +56,10 @@ def plan(q, catalog, last, song):
     command = re.match(r"/image(?: |$)", q)
     natural = re.match(r"(?:(?:can|could) you )?(?:please )?(?:draw|paint|(?:generate|create|make)(?: me)? (?:an? )?(?:image|picture|illustration|wallpaper|poster)(?: of)?) ", q)
     edit = last and re.fullmatch(r"(?:make it |change it to )(night|sunset|dawn|emerald|neon|wide|square|portrait)", q)
+    weather_edit = last and re.fullmatch(r"(?:add|make it|change it to) (?:an? )?(aurora|northern lights|rain|snow|clear|rainy|snowy)|(?:clear the sky|remove (?:the )?(?:snow|rain|aurora))",q)
     if natural and re.search(r"\b(?:code|python|diagram|function|algorithm|graph|program|app|script)\b",q):
         return None
-    if not (command or natural or edit or cover):
+    if not (command or natural or edit or weather_edit or cover):
         return None
     if cover or q == "/image cover":
         if not song:
@@ -69,7 +71,7 @@ def plan(q, catalog, last, song):
     elif natural:
         q = q[natural.end():]
     words = set(re.findall(r"\w+",q))
-    remix = bool(edit or words & {"remix","variation"})
+    remix = bool(edit or weather_edit or words & {"remix","variation"})
     if remix and not last:
         raise ValueError("Create an image in this chat before remixing it.")
     base = last if remix else Picture("", "sunset", "wide", secrets.randbits(32))
@@ -82,7 +84,21 @@ def plan(q, catalog, last, song):
     if "seed" in words and not match:
         raise ValueError(HELP)
     seed = int(match[1]) if match else secrets.randbits(32) if "variation" in words else base.seed
-    return Picture(scene,palette,shape,seed), "web" in words
+    weather = base.weather
+    if weather_edit and not weather_edit[1]:
+        weather = "clear"
+    else:
+        effects = {dict(snowy="snow",rainy="rain").get(w,w)
+                   for w in words & {"snow","rain","snowy","rainy","aurora","clear"}}
+        if "northern lights" in q:
+            effects.add("aurora")
+        if len(effects)>1:
+            raise ValueError("Choose one sky effect: aurora, snow, rain or clear.")
+        if effects:
+            weather = effects.pop()
+    if scene in catalog["photos"] and weather != "clear":
+        raise ValueError("Sky effects work on illustrated scenes only. Try /image forest night aurora.")
+    return Picture(scene,palette,shape,seed,weather), "web" in words
 
 
 def draw(spec, catalog, online=False):
@@ -128,6 +144,24 @@ def draw(spec, catalog, online=False):
             x = left+i*side/38
             pen.line((x,y+side+16,x,y+side+(33 if i%4==0 else 24)),sky,width=3)
         return im
+    # Independent randomness keeps the landscape fixed through weather changes.
+    fx = random.Random(spec.seed ^ 0xA832)
+    if spec.weather == "aurora":
+        from PIL import ImageFilter
+        veil = Image.new("RGBA",im.size)
+        brush = ImageDraw.Draw(veil)
+        for band in range(2):
+            phase = fx.random()*math.tau
+            for x in range(w):
+                u = x/w
+                base = int(h*(.23+.085*band+.07*math.sin(7*u+phase)+.018*math.sin(17*u)))
+                strength = (.6+.4*math.sin(11*u+phase))*fx.uniform(.55,1)
+                for j in range(32):
+                    y = base-j*h*.006
+                    rgb = blend((92,255,194),(152,93,252),j/31)
+                    brush.line((x,y,x,y-h*.006),rgb+(int(215*strength*(1-j/32)**2),))
+        veil = veil.filter(ImageFilter.GaussianBlur(3))
+        im.paste(veil,mask=veil.getchannel("A"))
     pen.ellipse((cx-radius,cy-radius,cx+radius,cy+radius),light)
     for j in range(4):
         color = blend(mid,ink,j/3)
@@ -176,6 +210,15 @@ def draw(spec, catalog, online=False):
                 if abs(x-cx)<rng.random()*radius*(1.2-depth) and rng.random()<.21:
                     color = light
                 pen.line((x,y,x+rng.randint(6,23),y),blend(color,ink,.18+.44*depth))
+    if spec.weather in ("rain","snow"):
+        overlay = ImageDraw.Draw(im,"RGBA")
+        for _ in range(w*h//750):
+            x,y = fx.randrange(w),fx.randrange(h)
+            size = fx.choice((1,1,1,2,3))
+            if spec.weather == "snow":
+                overlay.ellipse((x,y,x+2*size,y+2*size),(245,250,255,50+55*size))
+            else:
+                overlay.line((x,y,x-3*size,y+10*size),(175,215,255,30+20*size),1)
     return im
 
 
@@ -190,12 +233,18 @@ def soundtrack(spec):
     parts = {"city":"marimba", "forest":"piano guitar", "ocean":"flute strings",
              "galaxy":"choir bells"}.get(spec.scene,"strings marimba")
     key = "d minor" if spec.palette in ("night","neon") else "g major"
+    if spec.weather == "snow":
+        parts += " bells"
+    elif spec.weather == "rain":
+        parts += " piano"
+    elif spec.weather == "aurora":
+        parts += " choir"
     return f"/music {style} {parts} {key} 20s seed {spec.seed}"
 
 
 def image_turn(text, last, song):
     q = " ".join(text.lower().strip(" .!?").split())
-    if not q.startswith(("/image","draw ","paint ","make ","create ","generate ","change ","cover ","can you ","could you ","please ")):
+    if not q.startswith(("/image","add ","clear ","remove ","draw ","paint ","make ","create ","generate ","change ","cover ","can you ","could you ","please ")):
         return None
     try:
         catalog = library()
@@ -213,7 +262,7 @@ def image_turn(text, last, song):
         credit = catalog["photos"].get(spec.scene,{}).get("credit","")
         info.add_text("Source",credit)
         im.save(path,pnginfo=info)
-        return (f"Prism · {spec.scene} · {spec.palette} · {spec.shape} · seed {spec.seed}\n\n"
+        return (f"Prism · {spec.scene} · {spec.palette} · {spec.shape} · {spec.weather} · seed {spec.seed}\n\n"
                 f"[Open PNG]({path.as_uri()})\n\n{path}\n\n{credit}"),spec
     except ImportError:
         return "Prism requires Pillow. Install the images extra for LIA.",last
