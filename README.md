@@ -17,7 +17,7 @@ The Windows build is unsigned and the Android build is debug-signed. Windows pas
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a8-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a9-py3-none-any.whl
 python -m lia
 ```
 

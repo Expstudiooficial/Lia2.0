@@ -15,6 +15,14 @@ def locations(raw, context):
     q = re.sub(r"^where's ", "where is ", q, flags=re.I)
     places = context.get("places", {})
     last = context.get("last_place")
+    # A bare correction is meaningful only immediately after a location turn.
+    correction = re.fullmatch(r"(?:actually|sorry|no)[, ]+((?:(?:in |inside |at |to )(?:the |my |our )?|(?:the |my |our ))[\w' -]{1,48})", q, re.I)
+    if (correction and last in places and context.get("last_intent") == "memory_query"
+            and context.get("last_reply", "").startswith(("Updated for this chat:", "From what you told me,"))
+            and not raw.rstrip().endswith("?")):
+        target = re.sub(r"^(?:in |inside |at |to )", "", correction[1], flags=re.I)
+        # Reuse the normal cycle detection and bounded update path.
+        return locations(f"I moved {places[last][0]} to {target}", context)
     query = re.fullmatch(r"where (?:is|are|did i (?:put|leave|place)) (.+?)(?: now)?", q, re.I)
     if query:
         name = place_key(query[1])
@@ -105,6 +113,13 @@ def situation(raw, previous):
     q = re.sub(r"\b(?:a quarter of an hour|a quarter hour)\b", "15 minutes", q)
     q = re.sub(r"\b(\d{1,2}) hours?\b", lambda m: f"{60 * int(m[1])} minutes", q)
     if isinstance(previous, Schedule):
+        revision = re.fullmatch(r"(?:actually|sorry|now|only|just)[, ]+(?:(?:i have|i've got|i have only|there are) )?(\d{1,3})(?: (?:minutes?|mins?|min))?(?: (?:left|now))?", q)
+        if revision:
+            minutes = int(revision[1])
+            if not minutes:
+                return "Time's up. What can you hand over right now?", previous.lang, None
+            plan = Schedule(previous.goal, minutes, previous.lang)
+            return plan.render(), plan.lang, plan
         if re.search(r"\b(shorter|less time|skratit|kratsie)\b", q) and not re.search(r"\d", q):
             half = Schedule(previous.goal, max(1, previous.minutes // 2), previous.lang)
             return half.render(), half.lang, half
@@ -130,7 +145,7 @@ def situation(raw, previous):
                     "Time's up. What can you hand over right now?"), lang, None
         plan = Schedule(goal, int(duration[1]), lang)
         return plan.render(), lang, plan
-    if isinstance(previous, Schedule) and re.search(r"\b(skip|cut|drop|vynechat|vypustit)\b", q):
+    if isinstance(previous, Schedule) and re.search(r"\b(skip|cut|drop|leave out|omit|vynechat|vypustit)\b", q):
         return previous.steps()[3], previous.lang, previous
     win = re.match(r"^(?:(?:hey|guess what)[, ]+)?(?:i (?:just )?(?:got|landed|passed|won|finished)|dostal[a]? som) (.+)$", q)
     if win and re.search(r"\b(job|exam|internship|promotion|race|competition|degree|project|pracu|skusku)\b", win[1]):
@@ -140,8 +155,17 @@ def situation(raw, previous):
         return text, lang, "new_job" if job else "celebrate"
     if previous == "new_job":
         if re.search(r"worried|nervous|scared|mess up|bojim|stres", q):
+            if re.search(r"fit in|belong|make friends", q):
+                return ("Starting somewhere new can feel uncertain. You don't need to impress everyone on day one. "
+                        "Try introducing yourself to one colleague and asking what they enjoy about the team. "
+                        "Is there a particular situation you're worried about?", lang, "job_belonging")
             return (("Prvý deň sa nemusíš naučiť všetko. Zisti, koho sa môžeš pýtať a čo máš zvládnuť do piatku."
                      if sk else "First-day nerves make sense. Ask who can help and what a good first week looks like. What's the part you're most worried about?"), lang, None)
         if re.search(r"\b(start|monday|tuesday|wednesday|thursday|friday|tomorrow|next week|zacinam|zajtra|pondelok)\b", q):
             return (("Ako sa cítiš pred prvým dňom?" if sk else "How are you feeling about your first day?"), lang, "new_job")
+    if previous == "job_belonging" and re.fullmatch(r"(?:what should i do|any ideas|what can i do|how should i start)", q):
+        return ("Start with one small conversation: introduce yourself, ask a colleague how the team works, "
+                "and give yourself time to settle in. Would you rather prepare an introduction or questions to ask?", "en", "job_belonging")
+    if re.search(r"\b(?:overwhelmed|burned out|burnt out)\b", q) and re.search(r"\b(?:i|i'm|im|my)\b", q):
+        return ("That sounds like a lot to carry. Would you like me to listen, or help you pick one thing to tackle first?", "en", "overwhelmed")
     return None

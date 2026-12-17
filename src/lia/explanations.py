@@ -57,10 +57,12 @@ def explain_turn(q, previous):
             return previous.example, previous
         if re.fullmatch(r'(?:when (?:should|would) i use (?:them|it|each one)|why (?:does that happen|are there (?:usually )?2 each day|are there (?:usually )?two each day))', q):
             return previous.followup, previous
+    if isinstance(previous, Lesson) and previous.topic == 'iteration' and re.fullmatch(r'(?:and |what about |how about )?(?:a |the )?generators?', q):
+        return previous.overview, previous
     if not re.search(r'\b(explain|difference|differs?|compare|what|how|meaning)\b', q):
         return None
     lesson = None
-    if re.search(r'\b(?:python|async|asynchronous)\b', q) and re.search(r'\bgenerators?\b', q):
+    if re.search(r'\b(?:python|async|asynchronous)\b', q) and re.search(r'\b(?:generators?|iterators?)\b', q):
         lesson = _LESSONS['async generators' if re.search(r'\b(?:async|asynchronous)\b', q) else 'iteration']
     elif re.search(r'\btides?\b', q) and not re.search(r'\b(today|tomorrow|forecast|time at|high tide at)\b', q):
         lesson = _LESSONS['tides']
