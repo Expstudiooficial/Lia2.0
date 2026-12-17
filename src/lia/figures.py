@@ -5,61 +5,19 @@ import random
 FIGURES = ("robot","bunny","bear","alien")
 
 
-def render_figure(spec, size, palette):
-    import numpy as np
-    from PIL import Image
+def geometry(spec, light, ink):
+    """Build the same local parts and camera-facing rotation for PNG and mesh."""
     rng = random.Random(spec.seed)
-    w,h = size
     hero = spec.scene
-    top, sky, light, mid, ink = [np.array(c,dtype=float) for c in palette]
-    scale = min(w/4.6,h/5.6)
-    y,x = np.ogrid[:h,:w]
-    x = (x-w/2)/scale
-    y = (h*.5-y)/scale
-    radius = np.hypot(x+.35,y+.5)
-    glow = np.exp(-radius**2/9)
-    shadow = np.exp(-((x-.12)/1.15)**2-((y+2.01)/.19)**2)
-    rgb = np.empty((h,w,3),dtype=np.uint8)
-    for i in range(3):
-        rgb[:,:,i] = (top[i]+(sky[i]-top[i])*glow)*(1-.66*shadow)
-    depth = np.full((h,w),-10.,dtype=np.float32)
     yaw = math.radians({"left":-38,"right":38,"front":0}.get(spec.view,rng.choice([-24,22,-12,16])))
-    c,s = math.cos(yaw),math.sin(yaw)
-    rotation = np.array([[c,0,s],[0,1,0],[-s,0,c]])
     pearl = (246,238,216)
     black = (22,26,48)
     accent = rng.choice([(255,128,55),(93,227,192),(244,99,142),(112,153,254),(255,196,58)])
     coat = {"bear":(195,117,69),"alien":(144,228,158),"robot":pearl,"bunny":pearl}[hero]
+    parts = []
+
     def ball(pos, axes, color, angle=0, gloss=.25):
-        # Solve the quadratic in camera Z and keep only the closest visible surface.
-        a = math.radians(angle)
-        ca,sa = math.cos(a),math.sin(a)
-        R = rotation @ np.array([[ca,-sa,0],[sa,ca,0],[0,0,1]])
-        m = R @ np.diag([1/r**2 for r in axes]) @ R.T
-        cx,cy,cz = rotation @ pos
-        extent = max(axes)
-        l = max(0,int(w/2+(cx-extent)*scale)-1)
-        r = min(w,int(w/2+(cx+extent)*scale)+2)
-        u = max(0,int(h/2-(cy+extent)*scale)-1)
-        b = min(h,int(h/2-(cy-extent)*scale)+2)
-        X,Y = x[:,l:r]-cx,y[u:b]-cy
-        B = m[0,2]*X+m[1,2]*Y
-        D = B*B-m[2,2]*(m[0,0]*X*X+2*m[0,1]*X*Y+m[1,1]*Y*Y-1)
-        Z = (np.sqrt(np.maximum(0,D))-B)/m[2,2]
-        buf = depth[u:b,l:r]
-        mask = (D>=0)&(Z+cz>buf)
-        ii,jj = np.nonzero(mask)
-        if not len(ii):
-            return
-        buf[mask] = Z[mask]+cz
-        normals = m @ np.stack((X[0,jj],Y[ii,0],Z[mask]))
-        nx,ny,nz = normals/np.linalg.norm(normals,axis=0)
-        diffuse = np.maximum(0,-.52*nx+.72*ny+.46*nz)
-        shine = gloss*np.maximum(0,-.32*nx+.43*ny+.843*nz)**38
-        rim = .42*(1-nz)**2
-        for i in range(3):
-            values = color[i]*(.52+.5*diffuse+.09*ny)+255*shine+rim*sky[i]
-            rgb[u:b,l:r,i][mask] = values.clip(0,255)
+        parts.append((pos, axes, tuple(map(int,color)), angle, gloss))
 
     # Boots, torso, chest badge and articulated arms.
     for side in (-1,1):
@@ -106,4 +64,59 @@ def render_figure(spec, size, palette):
         for i in range(-6,7):
             ball((i*.027,.34+.0019*i*i,1.04 if hero=="robot" else .9),
                  (.025,.025,.025),pearl if hero=="robot" else black)
+    return yaw, parts
+
+
+def render_figure(spec, size, palette):
+    import numpy as np
+    from PIL import Image
+    w,h = size
+    top, sky, light, mid, ink = [np.array(c,dtype=float) for c in palette]
+    scale = min(w/4.6,h/5.6)
+    y,x = np.ogrid[:h,:w]
+    x = (x-w/2)/scale
+    y = (h*.5-y)/scale
+    radius = np.hypot(x+.35,y+.5)
+    glow = np.exp(-radius**2/9)
+    shadow = np.exp(-((x-.12)/1.15)**2-((y+2.01)/.19)**2)
+    rgb = np.empty((h,w,3),dtype=np.uint8)
+    for i in range(3):
+        rgb[:,:,i] = (top[i]+(sky[i]-top[i])*glow)*(1-.66*shadow)
+    depth = np.full((h,w),-10.,dtype=np.float32)
+    yaw, parts = geometry(spec,light,ink)
+    c,s = math.cos(yaw),math.sin(yaw)
+    rotation = np.array([[c,0,s],[0,1,0],[-s,0,c]])
+    def ball(pos, axes, color, angle=0, gloss=.25):
+        # Solve the quadratic in camera Z and keep only the closest visible surface.
+        a = math.radians(angle)
+        ca,sa = math.cos(a),math.sin(a)
+        R = rotation @ np.array([[ca,-sa,0],[sa,ca,0],[0,0,1]])
+        m = R @ np.diag([1/r**2 for r in axes]) @ R.T
+        cx,cy,cz = rotation @ pos
+        extent = max(axes)
+        l = max(0,int(w/2+(cx-extent)*scale)-1)
+        r = min(w,int(w/2+(cx+extent)*scale)+2)
+        u = max(0,int(h/2-(cy+extent)*scale)-1)
+        b = min(h,int(h/2-(cy-extent)*scale)+2)
+        X,Y = x[:,l:r]-cx,y[u:b]-cy
+        B = m[0,2]*X+m[1,2]*Y
+        D = B*B-m[2,2]*(m[0,0]*X*X+2*m[0,1]*X*Y+m[1,1]*Y*Y-1)
+        Z = (np.sqrt(np.maximum(0,D))-B)/m[2,2]
+        buf = depth[u:b,l:r]
+        mask = (D>=0)&(Z+cz>buf)
+        ii,jj = np.nonzero(mask)
+        if not len(ii):
+            return
+        buf[mask] = Z[mask]+cz
+        normals = m @ np.stack((X[0,jj],Y[ii,0],Z[mask]))
+        nx,ny,nz = normals/np.linalg.norm(normals,axis=0)
+        diffuse = np.maximum(0,-.52*nx+.72*ny+.46*nz)
+        shine = gloss*np.maximum(0,-.32*nx+.43*ny+.843*nz)**38
+        rim = .42*(1-nz)**2
+        for i in range(3):
+            values = color[i]*(.52+.5*diffuse+.09*ny)+255*shine+rim*sky[i]
+            rgb[u:b,l:r,i][mask] = values.clip(0,255)
+
+    for part in parts:
+        ball(*part)
     return Image.fromarray(rgb)

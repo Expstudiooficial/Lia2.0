@@ -306,6 +306,18 @@ def image_turn(text, last, song):
         credit = catalog["photos"].get(spec.scene,{}).get("credit","")
         info.add_text("Source",credit)
         im.save(path,pnginfo=info)
+        if spec.scene in FIGURES:
+            from .model_export import export
+            try:
+                model = export(spec,catalog["palettes"][spec.palette],path)
+                credit = f"[Save 3D model (GLB)]({model.as_uri()})"
+                project = path.with_suffix(".blend")
+                if project.is_file():
+                    credit += f" · [Save Blender project]({project.as_uri()})"
+                else:
+                    credit += "\n\nIn Blender, choose File → Import → glTF 2.0."
+            except OSError:
+                credit = "The PNG was saved, but writing the 3D model failed."
         return (f"Prism · {spec.scene} · {spec.palette} · {spec.shape} · {spec.weather} · seed {spec.seed}\n\n"
                 f"[Open PNG]({path.as_uri()})\n\n{path}\n\n{credit}"),spec
     except ImportError:

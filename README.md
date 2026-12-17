@@ -4,14 +4,14 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
 
-[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.15) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.16) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 ## Start talking to LIA
 
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a15-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a16-py3-none-any.whl
 python -m lia
 ```
 
@@ -75,9 +75,10 @@ make a soundtrack for it
 
 Prism renders original robot, bunny, alien and bear toys using a depth buffer,
 curved 3D surfaces, lighting and an orthographic camera. Change the view with
-left, right or front. Use wave or idle for the pose. The result is a PNG
-render of a predefined character family. It does not export a mesh or model
-arbitrary people. The studio backgrounds require clear weather.
+left, right or front. Use wave or idle for the pose. Each 3D result includes the PNG and a GLB with editable mesh parts and materials.
+In Blender use File → Import → glTF 2.0 to import the GLB. If the desktop
+can run `blender` from PATH, Prism also creates a native .blend project.
+The model is static and excludes the studio background. Flat scenes only export PNG. The studio backgrounds require clear weather.
 
 ## Make a scene and soundtrack in one chat
 
@@ -105,7 +106,7 @@ To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy and P
 
 ## Prism image composer
 
-From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a15-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a16-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
 
 Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
 
@@ -128,7 +129,7 @@ The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’
 For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a15-py3-none-any.whl[images,music]"
+python -m pip install "lia_pi-2.0.0a16-py3-none-any.whl[images,music]"
 python -m lia
 ```
 
