@@ -105,6 +105,11 @@ def coding(q, previous):
             if previous and (previous.sort or previous.fold):
                 return (recipe.render() + "\n\nI kept insertion order because these objects "
                         "need a comparison key. Which field should I use?", recipe)
+    if previous and previous.operation in {"unique", "nested"} and re.fullmatch(
+            r"(?:keep|preserve|return) (?:only )?(?:the )?first (?:appearance|occurrence|one)(?: of each (?:item|value))?", q):
+        if previous.sort:
+            previous = replace(previous, sort="")
+        return previous.render(), previous
     if not recipe and previous and len(q) < 120 and (tests or fold or order or explain):
         if not re.search(r"\b(it|that|this|them|result|output|tests?)\b", q):
             return None
@@ -209,6 +214,10 @@ def plan_turn(message, context):
     if re.match(r"^how much .+\bshould (?:i|we) (?:add|use|pay|buy)\b", q):
         return ("What are you trying to make or do, and how much are you starting with?",
                 "smalltalk", "en", None)
+    from .troubleshooting import troubleshoot
+    diagnostic = troubleshoot(message, state)
+    if diagnostic:
+        return diagnostic[0], "smalltalk", "en", diagnostic[1]
     task = situation(message, state)
     if task:
         return task[0], "plan" if "min" in task[0] else "smalltalk", task[1], task[2]

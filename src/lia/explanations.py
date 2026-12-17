@@ -52,6 +52,9 @@ def explain_turn(q, previous):
     if previous == TIDES and re.fullmatch(
             r"why (?:twice|two times|2 times)(?: (?:a|per|each) day)?", q):
         return TIDES.followup, TIDES
+    if (previous == _LESSONS["iteration"] and re.fullmatch(
+            r"(?:how (?:is|are) (?:that|it|they) different from|what about|and) (?:an? )?(?:iterator|iterators|generator|generators)", q)):
+        return previous.overview, previous
     if isinstance(previous, Lesson):
         if re.fullmatch(r'(?:(?:can you |could you |please )?(?:show|give)(?: me)?(?: a| an)?(?: tiny| small| simple| another)? examples?|example)', q):
             return previous.example, previous

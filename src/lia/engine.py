@@ -3062,6 +3062,11 @@ class LiaEngine:
         if store_as in (None, message):
             from .reply_context import recall_turn
             planned = recall_turn(message, self._context, self.memory, conversation_id)
+            if (not planned and self._context.get("last_uncertain")
+                    and re.fullmatch(r"(?:(?:can|could|would) you |please )?(?:give|show)(?: me)? (?:an? |another |some )?examples?(?: please)?[.?! ]*", normalize(message))):
+                planned = ("I don't know enough about that yet to give a reliable example. "
+                           "If you tell me what it refers to, I can try to work through it with you.",
+                           "reply_missing", "en", None)
             planned = planned or profile_note(message, self.memory, self._context)
             if not planned and intent.name != "teach_fact":
                 planned = personal_note(message, self.memory, self._context)
@@ -6858,6 +6863,7 @@ class LiaEngine:
             "last_text": normalize(message),
             "last_user_text": (message if store_as is None else store_as)[:1800],
             "last_reply": text[:1800],
+            "last_uncertain": confidence <= 0.4,
         }
         trace.append(f"reasoning_trace_length={len(trace)}")
         response = Response(text=text, intent=intent.name, effort=resolved,

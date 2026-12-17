@@ -46,6 +46,15 @@ def locations(raw, context):
         return None
     subject, target = (s.strip() for s in claim.groups())
     name = place_key(subject)
+    if moved and name not in {"it", "them"} and name not in places:
+        # Resolve shortened references only when exactly one known item matches.
+        matches = [key for key in places if key.endswith(" " + name)]
+        if len(matches) > 1:
+            choices = ", ".join(places[key][0] for key in matches)
+            return f"Which one did you move: {choices}?"
+        if matches:
+            name = matches[0]
+            subject = places[name][0]
     if name in {"it", "them"} and last in places:
         name, subject = last, places[last][0]
     if not name or not target or (not moved and not name.startswith(("my ", "our "))
