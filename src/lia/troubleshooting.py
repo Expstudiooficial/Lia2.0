@@ -28,10 +28,13 @@ def troubleshoot(message, previous):
             if re.search(r"\b(?:no lights|no fan|won't turn on|wont turn on|no power)\b", q):
                 return ("Check the charger and power connection first. Do any lights come on when you connect power?",
                         Diagnosis("black screen", "power"))
+            if re.search(r"\b(?:no|not|never|without|cannot see|can't see|cant see|don't see|dont see)\b.{0,30}\b(?:cursor|logo|login)\b", q):
+                return ("Thanks. Can you tell me whether the power light or fan is on? "
+                        "Also, is it a laptop or a desktop with a separate monitor?",
+                        Diagnosis("black screen", "power"))
             if re.search(r"\b(?:cursor|logo|login)\b", q):
-                return ("Seeing a cursor, logo, or login screen means the display is showing something. "
-                        "Which one do you see, and what operating system is it?",
-                        Diagnosis("black screen", "system"))
+                return ("Thanks. Which do you see: a cursor, the manufacturer's logo, or the login screen? "
+                        "And what operating system is it?", Diagnosis("black screen", "system"))
         # Explicit topic changes should be handled by the rest of the engine.
         return None
     if re.fullmatch(r"(?:(?:can|could) you help me |how (?:do|can) i )?(?:fix|repair|troubleshoot) (?:my |the )?(?:computer|laptop|pc)", q):
