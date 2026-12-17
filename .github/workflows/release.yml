@@ -51,11 +51,11 @@ jobs:
           "$py" - <<'PYTHON'
           from lia import LiaEngine
           engine = LiaEngine()
-          for prompt in ["/image city neon seed 12", "make a soundtrack for it"]:
+          for prompt in ["/image 3d robot neon square waving seed 71", "/music house 12s about a neon robot singer luna seed 71 sing la na oh"]:
               print(engine.respond(prompt).text)
           PYTHON
-          mv "$LIA_IMAGE_DIR"/Prism-*.png dist/Prism-City.png
-          mv "$LIA_MUSIC_DIR"/Pulse-*.mp4 dist/Pulse-City.mp4
+          mv "$LIA_IMAGE_DIR"/Prism-*.png dist/Prism-Robot.png
+          mv "$LIA_MUSIC_DIR"/Pulse-*.mp4 dist/Pulse-Luna.mp4
       - name: Publish the wheel with its SHA-256 checksum
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,7 +63,7 @@ jobs:
           set -euo pipefail
           cd dist
           wheel=$(basename ./*.whl)
-          sha256sum "$wheel" Prism-City.png Pulse-City.mp4 > SHA256SUMS.txt
+          sha256sum "$wheel" Prism-Robot.png Pulse-Luna.mp4 > SHA256SUMS.txt
           cat > "$RUNNER_TEMP/lia-notes.md" <<NOTES
           LIA is a local NTOC/PI starter engine under GPLv3. This release includes the terminal client, 383 starter templates and seed knowledge. Python 3.10+ is supported, with no runtime dependencies.
 
@@ -72,11 +72,11 @@ jobs:
               python -m pip install $wheel
               python -m lia
 
-          For images and music, install "$wheel[images,music]". Try /image city neon seed 12 and then ask LIA to make a soundtrack for it.
+          For images and music, install "$wheel[images,music]". Try /music voices or /image 3d robot neon square waving seed 71. Lead voices synthesize short syllables and a limited vocabulary.
 
           Use /why in chat to inspect the last reply. Cofriend app downloads have their own release tracks.
           NOTES
           tag="lia-v$LIA_RELEASE_VERSION"
-          gh release create "$tag" "$wheel" Prism-City.png Pulse-City.mp4 SHA256SUMS.txt \
+          gh release create "$tag" "$wheel" Prism-Robot.png Pulse-Luna.mp4 SHA256SUMS.txt \
             --target "$GITHUB_SHA" --title "LIA $LIA_RELEASE_VERSION · Prism and Pulse" \
             --notes-file "$RUNNER_TEMP/lia-notes.md" --prerelease

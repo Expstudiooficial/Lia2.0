@@ -4,14 +4,14 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
 
-[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.14) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.15) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 ## Start talking to LIA
 
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a14-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a15-py3-none-any.whl
 python -m lia
 ```
 
@@ -37,6 +37,48 @@ Ask each example in its own chat, then send the follow-up.
 For the last example, ask “Is Jo taller than Mira?” and then “Why?”.
 Times are conversation notes. LIA does not access your calendar.
 
+## Singing, cover art and 3D characters
+
+Install the images and music extras below. In chat, try these messages in order.
+
+```text
+/music voices
+/music house 12s about a neon robot singer luna seed 71 sing la na oh
+Who is singing?
+Use a male voice
+Why did you choose that cover?
+Try another arrangement
+```
+
+Pulse has 36 synthetic lead presets, 18 female and 18 male. Use a name from
+`/music voices`, ask for male or female vocals, or use `singer auto` to select
+a register according to the style and seed. Omit the singer for instrumental
+music. These are synthesized tones with pitch contours, vowel transitions
+and vibrato. They can sound robotic. The short phrase mode approximates
+one word or syllable per note and can be hard to understand. It repeats
+up to 32 tokens written at the end of the command. Try `sing we go home`
+or `sing la na oh`. An unsupported word returns the available vocabulary.
+
+Every track gets a companion PNG in the music folder. MP4 also embeds
+this picture as an attached thumbnail and shows it behind the spectrum.
+A player may choose its own preview. The art comes from the source image
+or supported theme words after `about`, the style, key mode, tempo and seed.
+The composer varies rhythms, melodic contour and lead instruments across seeds.
+
+```text
+/image 3d bunny emerald square waving seed 22
+turn it left
+show it front
+/image alien night square seed 59
+make a soundtrack for it
+```
+
+Prism renders original robot, bunny, alien and bear toys using a depth buffer,
+curved 3D surfaces, lighting and an orthographic camera. Change the view with
+left, right or front. Use wave or idle for the pose. The result is a PNG
+render of a predefined character family. It does not export a mesh or model
+arbitrary people. The studio backgrounds require clear weather.
+
 ## Make a scene and soundtrack in one chat
 
 Install the images and music extras below. Try these messages in sequence.
@@ -59,11 +101,11 @@ frame, so a square or portrait image will be cropped.
 Use `show my creative settings` to see the last scene and song in the current
 chat session. A WAV export uses 44.1 kHz stereo 16-bit PCM. The chosen output
 format stays active for song edits. Use `/music remix mp4` to return to video.
-To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy installed.
+To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy and Pillow installed.
 
 ## Prism image composer
 
-From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a14-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a15-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
 
 Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
 
@@ -86,7 +128,7 @@ The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’
 For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a14-py3-none-any.whl[images,music]"
+python -m pip install "lia_pi-2.0.0a15-py3-none-any.whl[images,music]"
 python -m lia
 ```
 
@@ -118,7 +160,7 @@ Remix reuses the previous composition settings in the same conversation.
 Variation chooses a new seed. Use /music remix to return after changing topics.
 You can layer piano, guitar, marimba, strings, bells, flute and choir over the arrangement.
 Try `/music house marimba D minor 20s` and then `transpose it to G major`.
-The choir synthesizes wordless vowels. Lyrics and recorded voices are unsupported.
+The choir synthesizes wordless vowels. Lead singing is limited to the small vocabulary described above.
 Pulse renders all audio and a spectrum animation locally. Files remain in
 `~/Music/LIA` or the folder specified by `LIA_MUSIC_DIR` until you delete them.
 

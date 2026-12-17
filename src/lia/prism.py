@@ -11,9 +11,11 @@ import re
 import secrets
 from dataclasses import dataclass
 
+from .figures import FIGURES, render_figure
+
 ROOT = Path(__file__).parent / "data" / "image_templates"
 ARCHIVE = "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.19.3/skimage/data/"
-HELP = ("Try /image forest sunset wide seed 42. Scenes include mountains, forest, "
+HELP = ("Try /image forest sunset wide seed 42. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
         "city, ocean, desert, galaxy and rocket. Use /image web galaxy for a verified "
         "archive download, /image remix night or /image variation to revise a scene.")
 
@@ -25,6 +27,8 @@ class Picture:
     shape: str
     seed: int
     weather: str = "clear"
+    view: str = "auto"
+    pose: str = "idle"
 
 
 def verify(data, entry):
@@ -51,36 +55,69 @@ def source(entry, online):
     return verify(data, entry)
 
 
+def cover_for(song):
+    """Translate the track brief into an offline scene without sending chat text."""
+    if song.backdrop:
+        return song.backdrop
+    words = set(song.theme.split())
+    words.update({"snowy":"snow","rainy":"rain","nighttime":"night","sunrise":"dawn"}.get(w,w) for w in tuple(words))
+    catalog = library()
+    rng = random.Random(song.seed)
+    subjects = [*FIGURES, *catalog["scenes"]]
+    scene = next((name for name in subjects if name in words or
+                  words.intersection(catalog["scenes"].get(name,[]))), None)
+    if not scene:
+        scene = rng.choice({"house":["city","ocean"],"lofi":["forest","city"],
+                            "trap":["desert","city"],"ambient":["mountains","forest","ocean"],
+                            "synthwave":["city","mountains"]}[song.style])
+    palette = next((k for k in catalog["palettes"] if k in words),None)
+    palette = palette or ("neon" if song.bpm>=120 and song.dark else
+                          "night" if song.dark else "dawn" if song.bpm<100 else "sunset")
+    weather = "clear"
+    if scene not in FIGURES and scene not in catalog["photos"]:
+        weather = next((k for k in ("rain","snow","aurora") if k in words),"clear")
+    return Picture(scene,palette,"wide",song.seed,weather)
+
+
 def plan(q, catalog, last, song):
     cover = re.fullmatch(r"(?:make |create |generate )?(?:an? )?(?:album )?cover (?:for )?(?:it|my song|that song|the song|my track|the track)", q)
     command = re.match(r"/image(?: |$)", q)
     natural = re.match(r"(?:(?:can|could) you )?(?:please )?(?:draw|paint|(?:generate|create|make)(?: me)? (?:an? )?(?:image|picture|illustration|wallpaper|poster)(?: of)?) ", q)
     edit = last and re.fullmatch(r"(?:make it |change it to )(night|sunset|dawn|emerald|neon|wide|square|portrait)", q)
     weather_edit = last and re.fullmatch(r"(?:add|make it|change it to) (?:an? )?(aurora|northern lights|rain|snow|clear|rainy|snowy)|(?:clear the sky|remove (?:the )?(?:snow|rain|aurora))",q)
+    if not natural and re.match(r"^(?:make|generate|create)(?: me)? (?:a |an )?3d (?:character|robot|bunny|bear|alien|rabbit)\b",q):
+        natural = re.match(r"^\w+ ",q)
+    figure_edit = last and last.scene in FIGURES and re.fullmatch(
+        r"(?:turn|rotate|make|show) (?:it|him|her|them|the character) (?:to the |to |face )?(left|right|front|wave|waving|idle)",q)
     if natural and re.search(r"\b(?:code|python|diagram|function|algorithm|graph|program|app|script)\b",q):
         return None
-    if not (command or natural or edit or weather_edit or cover):
+    if not (command or natural or edit or weather_edit or figure_edit or cover):
         return None
     if cover or q == "/image cover":
         if not song:
             raise ValueError("Make a song in this chat first, then ask for /image cover.")
-        scene = dict(lofi="forest", house="city", synthwave="mountains", trap="desert", ambient="ocean")[song.style]
-        return Picture(scene, "night" if song.dark else "dawn", "square", song.seed), False
+        from dataclasses import replace
+        return replace(cover_for(song),shape="square"),False
     if command:
         q = q[command.end():]
     elif natural:
         q = q[natural.end():]
     words = set(re.findall(r"\w+",q))
-    remix = bool(edit or weather_edit or words & {"remix","variation"})
+    remix = bool(figure_edit or edit or weather_edit or words & {"remix","variation"})
     if remix and not last:
         raise ValueError("Create an image in this chat before remixing it.")
     base = last if remix else Picture("", "sunset", "wide", secrets.randbits(32))
     scene = next((name for name,aliases in catalog["scenes"].items() if words.intersection(aliases)),base.scene)
+    match = re.search(r"\bseed (\d{1,10})\b",q)
+    figure = next((name for name in FIGURES if name in words),None)
+    if "rabbit" in words:
+        figure = "bunny"
+    if figure or ("character" in words and not scene):
+        scene = figure or random.Random(int(match[1]) if match else base.seed).choice(FIGURES)
     if not scene or ("web" in words and scene not in catalog["photos"]):
         raise ValueError(HELP)
     palette = next((k for k in catalog["palettes"] if k in words), base.palette)
     shape = next((k for k in ("wide","square","portrait") if k in words),base.shape)
-    match = re.search(r"\bseed (\d{1,10})\b",q)
     if "seed" in words and not match:
         raise ValueError(HELP)
     seed = int(match[1]) if match else secrets.randbits(32) if "variation" in words else base.seed
@@ -98,7 +135,11 @@ def plan(q, catalog, last, song):
             weather = effects.pop()
     if scene in catalog["photos"] and weather != "clear":
         raise ValueError("Sky effects work on illustrated scenes only. Try /image forest night aurora.")
-    return Picture(scene,palette,shape,seed,weather), "web" in words
+    view = next((v for v in ("front","left","right") if v in words),base.view)
+    pose = "wave" if words & {"wave","waving"} else "idle" if "idle" in words else base.pose
+    if scene in FIGURES and weather!="clear":
+        raise ValueError("Choose a clear studio background for 3D characters.")
+    return Picture(scene,palette,shape,seed,weather,view,pose), "web" in words
 
 
 def draw(spec, catalog, online=False):
@@ -106,15 +147,18 @@ def draw(spec, catalog, online=False):
     rng = random.Random(spec.seed)
     w,h = {"wide":(1600,900),"square":(1200,1200),"portrait":(900,1600)}[spec.shape]
     top, sky, light, mid, ink = map(ImageColor.getrgb,catalog["palettes"][spec.palette])
+    if spec.scene in FIGURES:
+        return render_figure(spec,(w,h),(top,sky,light,mid,ink))
     def blend(a,b,t):
         return tuple(round(x+(y-x)*t) for x,y in zip(a,b))
     im = Image.new("RGB",(w,h))
     pen = ImageDraw.Draw(im)
-    horizon = int(h*.67)
+    layout = random.Random(spec.seed ^ 911)
+    horizon = int(h*layout.uniform(.58,.8))
     for y in range(h):
         pen.line((0,y,w,y),blend(top,sky,min(1,y/horizon)))
-    cx, cy = int(w*rng.uniform(.31,.69)), int(h*.36)
-    radius = int(min(w,h)*.15)
+    cx, cy = int(w*layout.uniform(.18,.82)), int(h*layout.uniform(.16,.42))
+    radius = int(min(w,h)*layout.uniform(.055,.185))
     for i in range(160):
         x,y = rng.randrange(w),rng.randrange(horizon)
         pen.point((x,y),light)
@@ -184,9 +228,9 @@ def draw(spec, catalog, online=False):
         rough = 0
         for x in range(-4,w+5,4):
             rough = .96*rough+rng.uniform(-5,5)
-            level = .43+.067*j+.056*math.sin(phase+x/w*6)+.02*math.sin(phase+x/w*11)
+            level = horizon/h-.24+.067*j+.056*math.sin(phase+x/w*6)+.02*math.sin(phase+x/w*11)
             if spec.scene=="ocean":
-                level = .56+.034*j+.012*math.sin(phase+x/w*14)
+                level = horizon/h-.11+.034*j+.012*math.sin(phase+x/w*14)
             y = int(level*h+(rough if spec.scene in ("mountains","forest") else 0))
             points.append((x,y))
         pen.polygon(points+[(w,h),(0,h)],color)
@@ -228,7 +272,7 @@ def library():
 
 
 def soundtrack(spec):
-    style = {"city":"house", "forest":"lofi", "mountains":"synthwave",
+    style = {"robot":"house","bunny":"lofi","alien":"synthwave","bear":"ambient","city":"house", "forest":"lofi", "mountains":"synthwave",
              "desert":"trap","ocean":"ambient","galaxy":"ambient","rocket":"synthwave"}[spec.scene]
     parts = {"city":"marimba", "forest":"piano guitar", "ocean":"flute strings",
              "galaxy":"choir bells"}.get(spec.scene,"strings marimba")
@@ -244,7 +288,7 @@ def soundtrack(spec):
 
 def image_turn(text, last, song):
     q = " ".join(text.lower().strip(" .!?").split())
-    if not q.startswith(("/image","add ","clear ","remove ","draw ","paint ","make ","create ","generate ","change ","cover ","can you ","could you ","please ")):
+    if not q.startswith(("/image","turn ","rotate ","show ","add ","clear ","remove ","draw ","paint ","make ","create ","generate ","change ","cover ","can you ","could you ","please ")):
         return None
     try:
         catalog = library()
@@ -265,7 +309,7 @@ def image_turn(text, last, song):
         return (f"Prism · {spec.scene} · {spec.palette} · {spec.shape} · {spec.weather} · seed {spec.seed}\n\n"
                 f"[Open PNG]({path.as_uri()})\n\n{path}\n\n{credit}"),spec
     except ImportError:
-        return "Prism requires Pillow. Install the images extra for LIA.",last
+        return "Prism requires Pillow and 3D scenes need NumPy. Install the images extra for LIA.",last
     except ValueError as exc:
         return str(exc),last
     except OSError:

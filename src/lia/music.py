@@ -9,7 +9,9 @@ import shutil
 import subprocess
 import tempfile
 
-from .prism import Picture
+from .prism import Picture, cover_for
+from .singers import MENU, VOICES, select, sing
+from .grooves import rhythm
 from .instruments import EDIT, arrange, layers, timbre
 
 TEMPO = {"synthwave": 108, "lofi": 82, "house": 124, "ambient": 72, "trap": 144}
@@ -34,6 +36,9 @@ class Song:
     key: str = ""
     backdrop: Picture | None = None
     output: str = "mp4"
+    singer: str = ""
+    syllables: tuple = ()
+    theme: str = ""
 
     def __post_init__(self):
         if (self.output not in ("mp4","wav") or (self.key and self.key not in NOTES) or self.style not in TEMPO or not 1 <= self.seconds <= 300
@@ -66,6 +71,14 @@ def duration(q, default):
 
 def parse(text, last=None):
     q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?")).replace("lo-fi", "lofi")
+    if last and q in {"try another arrangement","give me a different melody","change the rhythm","another version"}:
+        return replace(last,seed=secrets.randbits(32))
+    if q in ("/music voices","list voices","list singers","what voices are available"):
+        raise ValueError(MENU)
+    voice_edit = re.fullmatch(r"(?:use|switch to|add) (?:a |the )?(?:(?:male|female) (?:singer|voice)|(?:singer|voice) \w+)|remove (?:the )?singer|sing .+",q)
+    if last and voice_edit:
+        singer, syllables = select(q,last.style,last.seed,last.singer,last.syllables)
+        return replace(last,singer=singer,syllables=syllables)
     export = re.fullmatch(r"(?:export|save)(?: it| the song| the track)? (?:as |to )?(?:a )?(wav|mp4)",q)
     if last and export:
         return replace(last,output=export[1])
@@ -86,13 +99,13 @@ def parse(text, last=None):
     elif not re.fullmatch(
             r"(?:(?:can|could|would) you )?(?:please )?(?:make|generate|compose|create|produce)"
             r"(?: me)?(?: [\w-]+){0,8} (?:music|track|song|instrumental|beat)"
-            r"(?: (?:for |at |in |with |please|no |without |\d).*)?", q):
+            r"(?: (?:about |for |at |in |with |please|no |without |\d).*)?", q):
         if not last or not (re.fullmatch(EDIT, q) or re.fullmatch(r"(?:remix it|make it (?:faster|slower|darker|brighter)|remove the drums)", q)):
             return None
-    if re.search(r"\b(?:lyrics|words|code|script|playlist|player|app|video game)\b", q):
+    if re.search(r"\b(?:words|code|script|playlist|player|app|video game)\b", q) or q.endswith("lyrics"):
         if not command and not re.search(r"\b(lyrics|words)\b", q):
             return None
-        raise ValueError("Pulse can sing wordless vowels only. " + HELP)
+        raise ValueError("Pulse sings short syllable sequences such as sing la na oh. Full lyrics are unsupported. " + HELP)
     if not command and re.search(r"\b(?:not|never|don't|how to|that plays|that makes)\b", q):
         return None
     if re.search(r"\b(?:rock|metal|jazz|classical|country|reggae|orchestral)\b", q):
@@ -108,17 +121,22 @@ def parse(text, last=None):
     tempo = base.bpm if style == base.style else TEMPO[style]
     tempo += 12 if "faster" in q else -12 if "slower" in q else 0
     drums = base.drums if style == base.style else style != "ambient"
-    parts, drums = layers(q, base.parts, drums)
+    layer_text = re.sub(r"\b(?:male |female )?(?:voice|singer|vocals?|singing)\b","",q)
+    parts, drums = layers(layer_text, base.parts, drums)
     key = re.search(r"\b"+KEY+r"\b",q)
     dark = False if re.search("bright|happy|uplifting", q) else True if "dark" in q else base.dark
     formats = set(re.findall(r"\b(?:wav|mp4)\b",q))
     if len(formats)>1:
         raise ValueError("Choose WAV or MP4 for this export.")
+    seed = number(r"\bseed (\d+)", secrets.randbits(32) if q in ("variation", "remix it", "remix") else base.seed)
+    singer, syllables = select(q,style,seed,base.singer,base.syllables)
+    theme = re.search(r"\babout ([a-z -]{1,60}?)(?= (?:with|seed|singer|voice|sing|lyrics|wav|mp4|\d)|$)",q)
     return Song(style, duration(q, base.seconds),
                 number(r"\b(\d+)\s*bpm\b", tempo),
-                number(r"\bseed (\d+)", secrets.randbits(32) if q in ("variation", "remix it", "remix") else base.seed),
+                seed,
                 drums, key[2]=="minor" if key else dark, parts, key[1] if key else base.key,
-                base.backdrop, next(iter(formats),base.output))
+                base.backdrop, next(iter(formats),base.output), singer, syllables,
+                theme[1] if theme else base.theme)
 
 
 def compose(song):
@@ -134,7 +152,17 @@ def compose(song):
     if song.key:
         root = 42 + (NOTES[song.key]-42)%12
     progression = rng.choice([(0, -2, 2, -1), (0, 3, -2, 4), (0, -1, -2, -1)])
-    motif = [rng.choice([0, 2, 4, 7]) for _ in range(8)]
+    motif = [rng.choice([0,2,4])]
+    for _ in range(7):
+        motif.append(max(-2,min(7,motif[-1]+rng.choice([-2,-1,1,2,3]))))
+    palette = random.Random(song.seed ^ 711)
+    lead_kind = palette.choice({
+        "lofi": ("piano","marimba","guitar"), "house":("lead","marimba","bells"),
+        "synthwave":("lead","bells","piano"), "trap":("bells","lead","flute"),
+        "ambient":("flute","bells","choir")}[song.style])
+    swing = palette.uniform(.025,.12) if song.style=="lofi" else 0
+    syllables = song.syllables or palette.choice([("la","la","oh","na"),("oo","ah","eh"),("da","mi","lo","hey")])
+    sung = 0
     mellow = song.style in ("ambient", "lofi")
 
     # Keep performance randomness independent of the harmony and drum noise.
@@ -156,7 +184,9 @@ def compose(song):
         if human:
             pitch += player.uniform(-.035,.035)
         p = 2*np.pi*440*2**((pitch-69)/12)*t
-        if kind in song.parts:
+        if kind == "singer":
+            x = sing(song.singer,syllables[sung%len(syllables)],t,440*2**((pitch-69)/12),length)
+        elif kind in song.parts or (kind==lead_kind and kind!="lead"):
             x = timbre(kind, t, p, 440*2**((pitch-69)/12), length)
         elif kind == "kick":
             x = np.sin(2*np.pi*(49*t + 1.65*(1-np.exp(-65*t))))*np.exp(-10*t)
@@ -200,24 +230,33 @@ def compose(song):
         arrange(parts, voice, bar, d, beat, end, phrase_motif)
         for j in range(4):
             voice(bar*beat, beat*4.6, .045 if song.parts else .12, (j-1.5)*.33, "pad", d+j*2)
-        for k in range(8):
-            b = bar + k/2
+        kick,snare,hat,bass,lead = rhythm(song.style,song.seed,bar//4)
+        for k in range(16):
+            b = bar + k/4
             if b >= end:
                 break
-            t = beat*(b + (.075 if k%2 and song.style == "lofi" else 0))
-            if not intro and k in ((1,3,5,7) if song.style == "house" else (0,3,4,6)):
-                voice(t, beat*.72, .29, 0, "bass", d-7)
-            if k in (0,3,5) or (bar >= 4 and k in (2,6) and not mellow):
-                note = phrase_motif[k if bar%8 == 0 else 7-k]
-                voice(t, beat*1.7, .055 if song.parts else .19, .23*(-1)**k, "lead", d+7+note)
-            if song.drums and not (intro or outro or (bridge and pos<2)) and (bar or beats < 12 or k == 0):
-                if k in {"house": (0,2,4,6), "trap": (0,3,7)}.get(song.style,(0,4,5)):
+            t = beat*(b + (swing if k%4==2 else 0))
+            if not intro and k in bass:
+                voice(t,beat*(1.6 if len(bass)<=2 else .58),.26,0,"bass",d-7+(4 if k==14 else 0))
+            if k in lead:
+                j = lead.index(k)
+                note = phrase_motif[(j+bar//4)%8] if j else 0
+                length = ((lead[j+1] if j+1<len(lead) else 16)-k)*beat/4
+                voice(t,length*1.35,.065 if song.parts or song.singer else .23,
+                      .21*(-1)**j,lead_kind,d+7+note)
+            if song.singer and k in ((0,6,10) if bar%8==0 else (0,4,8,14)):
+                voice(t,beat*({0:1.42 if bar%8==0 else .96,4:.95,6:.98,8:1.4,10:1.42,14:.48}[k]),
+                      .43,0,"singer",d+7+phrase_motif[sung%8])
+                sung += 1
+            if song.drums and not (intro or outro or (bridge and pos<2)):
+                if k in kick:
                     voice(t,.4,.65,0,"kick")
-                if k in ((4,) if song.style == "trap" else (2,6)):
+                if k in snare:
                     voice(t,.23,.39,-.07,"snare")
-                voice(t,.12,.17 if k%2 else .09,.35,"hat")
-                if song.style == "trap" and k >= 6:
-                    voice(t+beat/4,.08,.12,-.35,"hat")
+                if k in hat:
+                    voice(t,.12,.17 if k%4==2 else .09,.35,"hat")
+                if song.style == "trap" and k >= 12:
+                    voice(t+beat/8,.08,.12,-.35,"hat")
     for d in (() if end >= beats else (-7,0,2,4,7)):
         voice(end*beat, song.seconds-end*beat, .2, d/20, "pad", d)
     # Early stereo room reflections, then quieter tempo-synced repeats.
@@ -234,7 +273,7 @@ def compose(song):
     return mix.astype("<i2")
 
 
-def frames(song, samples):
+def frames(song, samples, poster=None):
     """Sunset, layered ridges and a spectrum driven by the actual mix."""
     import numpy as np
     y, x = np.ogrid[:360,:640]
@@ -256,7 +295,8 @@ def frames(song, samples):
     if song.backdrop:
         from PIL import Image, ImageOps
         from .prism import draw, library
-        poster = draw(song.backdrop,library())
+        if poster is None:
+            poster = draw(song.backdrop,library())
         sky = np.array(ImageOps.fit(poster,(640,360),method=Image.Resampling.LANCZOS))
         sky[240:] = (sky[240:]*np.linspace(1,.32,120)[:,None,None]).astype("uint8")
     for frame in range(song.seconds*24):
@@ -285,11 +325,18 @@ def render(song, directory):
     name = f"Pulse-{song.style}-{song.seed}-{secrets.token_hex(4)}.{song.output}"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         target = Path(tmp)/name
+        from .prism import draw, library
+        if not song.backdrop:
+            song = replace(song,backdrop=cover_for(song))
+        poster = draw(song.backdrop,library())
+        cover = target.with_suffix(".png")
+        poster.save(cover)
         if song.output == "wav":
             import wave
             with wave.open(str(target),"wb") as stream:
                 stream.setparams((2,2,RATE,len(audio),"NONE","not compressed"))
                 stream.writeframes(memoryview(audio).cast("B"))
+            cover.replace(folder/cover.name)
             return target.replace(folder/name)
         encoder = shutil.which("ffmpeg")
         if not encoder:
@@ -299,12 +346,14 @@ def render(song, directory):
         audio.tofile(pcm)
         args = [encoder, "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                 "-s", "640x360", "-r", "24", "-i", "-", "-f", "s16le", "-ar", str(RATE),
-                "-ac", "2", "-i", str(pcm), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-ac", "2", "-i", str(pcm), "-i", str(cover),
+                "-map","0:v","-map","1:a","-map","2:v","-c:v:1","copy",
+                "-disposition:v:1","attached_pic","-c:v:0","libx264", "-pix_fmt", "yuv420p",
                 "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart", str(target)]
         with subprocess.Popen(args, stdin=subprocess.PIPE) as proc:
             try:
-                for data in frames(song, audio):
+                for data in frames(song, audio, poster):
                     proc.stdin.write(data)
                 proc.stdin.close()
                 if proc.wait(timeout=30):
@@ -312,10 +361,12 @@ def render(song, directory):
             finally:
                 if proc.poll() is None:
                     proc.kill()
+        cover.replace(folder/cover.name)
         return target.replace(folder/name)
 
 
 def music_turn(message, previous, *, backdrop=None):
+    song = None
     try:
         song = parse(message, previous)
         if song is None:
@@ -326,11 +377,14 @@ def music_turn(message, previous, *, backdrop=None):
     except ValueError as exc:
         return str(exc), previous
     except (ImportError, OSError, RuntimeError, subprocess.SubprocessError):
-        if song.output == "wav":
+        if song and song.output == "wav":
             return "Pulse couldn't export WAV. Check NumPy and the Music folder.",previous
         return ("Pulse couldn't export the MP4. Check for NumPy, FFmpeg with H.264 and AAC "
                 "or imageio-ffmpeg, and a writable Music folder."), previous
     tonality = f" · {song.key.capitalize()} {'minor' if song.dark else 'major'}" if song.key else ""
-    return (f"Pulse · {song.style} · {song.seconds}s · {song.bpm} BPM{tonality} · seed {song.seed}\n"
+    thumbnail = path.with_suffix(".png")
+    link = f" · [Cover PNG]({thumbnail.as_uri()})" if thumbnail.exists() else ""
+    vocals = f" · Singer {song.singer.capitalize()}" if song.singer else ""
+    return (f"Pulse · {song.style} · {song.seconds}s · {song.bpm} BPM{tonality}{vocals} · seed {song.seed}\n"
             f"Layers: {', '.join(song.parts) or 'synth'} · {'drums' if song.drums else 'no drums'}\n\n"
-            f"[Open {song.output.upper()}]({path.as_uri()})\n\n{path}\n\nTry /music remix faster or /music variation."), song
+            f"[Open {song.output.upper()}]({path.as_uri()}){link}\n\n{path}\n\nTry /music remix faster or /music variation."), song

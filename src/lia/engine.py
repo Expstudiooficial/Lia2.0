@@ -2889,7 +2889,7 @@ class LiaEngine:
         _respond_started = _time.monotonic()
         if store_as is None or store_as == message:
             from .music import music_turn
-            from .prism import image_turn, soundtrack
+            from .prism import image_turn, soundtrack, cover_for
             active = self._context.get("last_intent")
             previous_song = self._context.get("song")
             previous_image = self._context.get("picture")
@@ -2907,9 +2907,25 @@ class LiaEngine:
                     summary.append(f"Pulse · {song.style}, {song.seconds}s, {song.bpm} BPM, {key} "
                                    f"{'minor' if song.dark else 'major'}, {layers}, "
                                    f"{'drums' if song.drums else 'no drums'}, {song.output}, seed {song.seed}")
-                    if song.backdrop:
-                        summary.append(f"Video scene: {song.backdrop.scene}, {song.backdrop.weather}, seed {song.backdrop.seed}")
+                    if song.singer:
+                        summary.append(f"Singer: {song.singer.capitalize()}")
+                    cover = cover_for(song)
+                    summary.append(f"Video scene: {cover.scene}, {cover.weather}, seed {cover.seed}")
                 text = "\n\n".join(summary) or "No music or images created in this chat yet."
+                kind, tool = "creative_recall", "LIA"
+            elif request in {"who is singing", "which singer did you use", "what voice did you use",
+                             "why did you choose that cover", "what is the cover based on"}:
+                if not previous_song:
+                    text = "There's no track in this chat yet."
+                elif "cover" in request:
+                    cover = cover_for(previous_song)
+                    reason = ("the picture you selected" if previous_song.backdrop else
+                              f"the theme and style of the {previous_song.style} track")
+                    text = f"I used {reason} for the {cover.scene} cover with the {cover.palette} palette."
+                elif previous_song.singer:
+                    text = f"The lead is {previous_song.singer.capitalize()}, a synthetic singing preset. Try 'use singer Kai' or 'use a female voice'."
+                else:
+                    text = "There's no lead singer on this track. Try 'use singer Luna'."
                 kind, tool = "creative_recall", "LIA"
             elif request in {"what can you create", "what can you generate", "what tools do you have"}:
                 text = ("I can help with chat and Python, compose music with Pulse and draw scenes with Prism. "
@@ -2932,7 +2948,8 @@ class LiaEngine:
                     kind, tool = "image", "Prism"
                 else:
                     explicit_song = re.fullmatch(r"(?:export|save) the (?:song|track) (?:as |to )?(?:a )?(?:wav|mp4)",request)
-                    music = music_turn(message, previous_song if active == "music" or explicit_song or
+                    voice_edit = re.fullmatch(r"(?:use|switch to|add) (?:a |the )?(?:(?:male|female) (?:singer|voice)|(?:singer|voice) \w+)|remove (?:the )?singer",request)
+                    music = music_turn(message, previous_song if active == "music" or explicit_song or voice_edit or
                                        request.startswith("/music") else None)
                     if music:
                         text, self._context["song"] = music
