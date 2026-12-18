@@ -7,7 +7,12 @@ from itertools import groupby
 def audit(samples, seconds, rate, events):
     if samples.shape != (seconds * rate, 2) or samples.dtype != np.dtype("<i2"):
         raise ValueError("Unexpected stereo duration or format")
-    peaks = np.max(np.abs(samples.reshape(seconds, -1).astype(np.int32)), axis=1)
+    peaks = np.array(
+        [
+            np.max(np.abs(block.astype(np.int32)))
+            for block in samples.reshape(seconds, -1)
+        ]
+    )
     if max(peaks) >= 32767:
         raise ValueError("Clipped mix")
     if not any(peaks):

@@ -93,7 +93,7 @@ def load(path):
             d["backdrop"] = picture(d["backdrop"])
         for k in ("parts", "syllables", "form", "muted"):
             d[k] = tuple(d.get(k, ()))
-        for k in ("swaps", "versions", "notes", "gains"):
+        for k in ("swaps", "versions", "notes", "gains", "motion"):
             d[k] = tuple(tuple(x) for x in d.get(k, ()))
         s = Song(**d)
         if (
@@ -110,6 +110,16 @@ def load(path):
             )
             or any(a not in TRACKS or b not in (*ALIASES, "synth") for a, b in s.swaps)
             or any(a not in SECTIONS or type(b) != int for a, b in s.versions)
+            or len(s.motion) > 128
+            or any(
+                not s.backdrop
+                or type(i) != int
+                or not 0 <= i < len(s.backdrop.layers)
+                or mode not in ("pulse", "float", "orbit", "still")
+                or not 0 <= t <= 900
+                or not 0 <= amount <= 0.25
+                for t, i, mode, amount in s.motion
+            )
             or len(s.gains) > 100
             or any(
                 a not in TRACKS

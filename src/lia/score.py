@@ -190,3 +190,38 @@ def midi(song, events):
             last = tick
         tracks.append(chunk(b"MTrk", data + b"\x00\xff\x2f\x00"))
     return chunk(b"MThd", struct.pack(">HHH", 1, len(tracks), 480)) + b"".join(tracks)
+
+
+def smooth(events):
+    """Opt-in accompaniment revoicing. Protect lead, bass, drums and singer."""
+    from .projects import choose
+
+    result = list(events)
+    active = []
+    protected = {"lead", "singer", "bass", "drums"}
+    melody = sorted(
+        [n for n in events if n.track in protected - {"drums"}], key=lambda n: n.start
+    )
+    cursor = 0
+    for i, n in sorted(enumerate(events), key=lambda x: x[1].start):
+        if n.track in protected:
+            continue
+        while cursor < len(melody) and melody[cursor].start < n.start + n.length:
+            active.append(melody[cursor])
+            cursor += 1
+        active = [e for e in active if e.start + e.length > n.start + 0.08]
+        overlapping = [e for e in active if e.start < n.start + n.length - 0.08]
+
+        def collision(pitch):
+            return sum(abs(round(pitch) - round(e.pitch)) == 1 for e in overlapping)
+
+        candidates = [
+            n.pitch + offset for offset in (0, -12, 12) if 30 <= n.pitch + offset <= 96
+        ]
+        if candidates:
+            pitch = choose(
+                candidates, lambda value: (collision(value), abs(value - n.pitch))
+            )
+            result[i] = replace(n, pitch=pitch)
+        active.append(result[i])
+    return result

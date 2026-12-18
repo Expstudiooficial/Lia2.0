@@ -1,4 +1,4 @@
-# Creative Studio · Alpha 17
+# Creative Studio · Alpha 18
 
 ![Twelve renders from the atlas](atlas.png)
 
@@ -89,10 +89,62 @@ python docs/studio/benchmark.py new-output-directory
 
 For independent comparisons, have a reviewer supply unseen prompts. Render them separately with Prism and a licensed comparison system. Keep evaluation-only images outside the reference library. Put matching PNG filenames in two directories and an adjacent same-stem prompt TXT in the first. Run `python docs/studio/compare.py first second trial --seed 91`. Give only trial/review to raters. Collect A, B or tie in each column before opening key.csv. Report prompt set, failures, agreement and per-criterion counts. No external model comparison has been run.
 
-## Changelog and limits
+## Alpha 17 changelog and limits
 
 **Implemented.** Layered vector scenes, Bézier paths, grain, soft shadows, antialiasing, contact shading for existing 3D figures, project snapshots and history. Pulse selects motifs using repetition and contour constraints, schedules independent track performances and supports chorus counterlines, transitions, effects, section gain, multitrack MIDI, WAV and beat-synchronized MP4. LIA tracks exact count differences across named people and handles transfers, explicit corrections and conflicts within a chat.
 
 **Partial.** Language is a bounded English grammar. Unknown details can be missed. Lighting mostly selects palettes and material effects are stylized. Expansion redraws the composition at the new aspect ratio. Only explicit layers can be selected. Drawn terrain, pixels in photographs and studio character parts are outside the layer editor. A score revision can affect tails, mastering levels and transitions outside an edited section. Section regeneration varies motifs. Audio checks cover finite samples, levels, duration and reproducibility. The new project and MIDI links use the existing Cofriend save dialog in source. Preview and cancellation are Python interfaces.
 
-**Open work.** A desktop timeline and visual layer editor, arbitrary photo reconstruction, path tracing, GPU acceleration, physical instrument simulation, sampled instruments, MIDI file import, automated listening judgments and independent blind ratings are still outstanding. Next, expose the existing score and layer data in a timeline with cancellable preview jobs and test it on Windows and Android. The shipped mobile and desktop binaries predate this update.
+## Alpha 18 and Cofriend 1.2
+
+In Cofriend, open the tuning icon in the composer after generating art or music. Select a layer to change its position, size, rotation or color. The timeline shows the actual section boundaries in seconds and lets you regenerate sections, change tempo, mute and solo tracks. Use Render copy to save a revision. The editor keeps local undo and redo snapshots until closed. Its preview uses the fast renderer. Cancellation is cooperative. A render already being written may finish.
+
+The native 1.2.0 source includes the new editor, optional Blender renderer, plucked-string synthesis and audio measurements. The following **Python package** features also include later work on beat animation, harmony smoothing, masked pixels and MIDI interchange.
+
+### Desktop rendering
+
+```text
+/image 3d blue metal robot path traced high angle waving night 640x640 seed 29
+/image remix raster
+```
+
+Install Blender on PATH for optional CPU Cycles rendering. Prism creates a local GLB, imports it in a factory-startup process with automatic scripts disabled, adds a reflective floor, three area lights and a depth-of-field camera. Use high angle, low angle or eye angle. There are 36 samples per pixel and no neural denoiser. Noise can remain. Keep the four existing toy subjects for this mode. The exported character model excludes the render studio. The original software renderer remains the default.
+
+### Animation, sound and editing
+
+```text
+/image template fantasy/shuttle/planet night wide seed 42
+make a soundtrack for it
+animate layer 1 orbit
+animate layer 2 float
+animate layer 2 pulse from beat 12
+smooth the harmony
+```
+
+The motion modes are float, orbit, pulse and still. Chat layer numbers start at one. Project cues store beat, zero-based layer, mode, strength. Use `python -m lia.projects docs/studio/flight.json` for the supplied 12-second example. A pulse, slide or rotation is rendered from separate vector objects on every frame. Chords and lead notes remain unchanged by camera or motion edits.
+
+Pulse adds a damped vibrating-string model to the guitar. Each export checks sample count, finite levels, silence and timing. The project analysis records peaks, silent seconds, large adjacent sample differences, repeated lead notes and overlapping semitones. These are diagnostics. Close intervals and rests may be intentional. The optional harmony edit tries octave shifts of accompanying parts to reduce close overlaps, preserving lead, singer, bass, percussion and explicit note overrides. Use `restore the harmony` to return.
+
+For MIDI import install mido. For SoundFont playback also install the system FluidSynth library and pyfluidsynth. The public wheel's studio extra includes the Python dependencies. Use local banks that you have permission to use. No bank is bundled.
+
+```sh
+python -m lia.sequencer Harbor.mid edited --track guitar --instrument marimba --shift 12
+python -m lia.sequencer edited/score.mid sampled --soundfont /path/to/licensed.sf2
+```
+
+Each new directory receives score.mid and mix.wav. Use --gain, --offset (seconds) or --remove for track edits. Format 0/1 input is limited to five minutes, 2 MB and 12,000 notes. Timing incorporates tempo changes. Output uses a fixed tempo. The importer approximates unknown programs, maps drums to three sounds and does not reproduce controller automation, pitch wheels or syllables. FluidSynth uses the first program on each Pulse track.
+
+### Local photo edits
+
+```sh
+python -m lia.pixels photo.jpg first "grayscale ellipse 10 10 90 90" "contrast 1.2"
+python -m lia.pixels photo.jpg second undo --resume first/edits.json
+```
+
+Inputs stay outside the reference library. The source must match the project hash. Edits write to a new directory. Use blur, grayscale, tint, brightness, contrast, saturation, clone or crop with explicit coordinates (left, top, right, bottom). For example `clone rect 10 10 30 30 40 40` copies from (40,40). Use mirror, rotate left, rotate right or extend to 16:9. Expansion fills margins with blurred pixels. There is no semantic reconstruction of unseen objects.
+
+### Evaluation and remaining work
+
+Run trial.py with two separately installed versions, the same random seed and different output directories. Run compare.py as above. The package balances the side assignments. Use ratings.py key.csv reviewer1.csv reviewer2.csv after the reviewers finish. Valid ratings are A, B, tie and fail. This produces counts and pairwise agreement without guessing missing ratings.
+
+Only older Prism has been paired locally. No independently rated comparison with a neural renderer has been conducted. The next step is for independent raters to supply a licensed baseline and held-out prompts, rate the randomized pairs and publish the scores. GPU acceleration has no measured advantage in this CPU environment and remains disabled. No automatic metric substitutes for human evaluation of appearance, phrasing, vocals or musicality.

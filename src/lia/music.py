@@ -54,6 +54,8 @@ class Song:
     versions: tuple = ()
     notes: tuple = ()
     gains: tuple = ()
+    motion: tuple = ()
+    smooth_harmony: bool = False
     kit: int = 0
     lift: bool = False
     outro: int = 0
@@ -112,6 +114,27 @@ def duration(q, default):
 def parse(text, last=None):
     q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?")).replace("lo-fi", "lofi")
     if last:
+        cue = re.fullmatch(
+            r"animate layer (\d+) (float|orbit|pulse|still)(?: from beat (\d+))?", q
+        )
+        if cue:
+            index = int(cue[1]) - 1
+            if (
+                not last.backdrop
+                or not 0 <= index < len(last.backdrop.layers)
+                or len(last.motion) >= 128
+                or int(cue[3] or 0) >= last.seconds * last.bpm / 60
+            ):
+                raise ValueError(
+                    "Choose a layer in this soundtrack and a beat within its duration."
+                )
+            return replace(
+                last,
+                motion=last.motion + ((int(cue[3] or 0), index, cue[2], 0.085),),
+                output="mp4",
+            )
+        if q in ("smooth the harmony", "restore the harmony"):
+            return replace(last, smooth_harmony=q.startswith("smooth"))
         changed = revise(q, last)
         if changed:
             return changed
@@ -450,6 +473,10 @@ def score(song):
     label = section(song, end)
     for d in (() if end >= beats else (-7, 0, 2, 4, 7)):
         voice(end * beat, song.seconds - end * beat, 0.2, d / 20, "pad", d)
+    if song.smooth_harmony:
+        from .score import smooth
+
+        events = smooth(events)
     edits = dict(song.notes)
     if any(i < 0 or i >= len(events) for i in edits):
         raise ValueError("Note index outside this score.")
@@ -587,6 +614,10 @@ def frames(song, samples, poster=None):
         sky[240:] = (sky[240:] * np.linspace(1, 0.32, 120)[:, None, None]).astype(
             "uint8"
         )
+    if song.motion:
+        from .motion import Motion
+
+        animator = Motion(song.backdrop, song.motion)
     for frame in range(song.seconds * 24):
         start = frame * RATE // 24
         chunk = samples[start : start + 2048].mean(axis=1) / 32768
@@ -598,6 +629,8 @@ def frames(song, samples, poster=None):
         image = sky.copy()
         if song.backdrop:
             phase = frame / 24 / 60 * song.bpm
+            if song.motion:
+                image = np.array(animator.frame(phase))
             chorus = section(song, int(phase // 4) * 4) == "chorus"
             zoom = round((8 if chorus else 4) * (1 - math.cos(phase * math.pi / 8)))
             if zoom:
@@ -748,6 +781,8 @@ def music_turn(message, previous, *, backdrop=None, snapshot=None, cancel=None):
             return None
         if backdrop is not None:
             song = replace(song, backdrop=backdrop)
+        if os.getenv("LIA_WAV_ONLY") == "1" and song.motion:
+            raise ValueError("Animated video requires desktop FFmpeg.")
         if os.getenv("LIA_WAV_ONLY") == "1":
             song = replace(song, output="wav")
         folder = os.getenv("LIA_MUSIC_DIR") or Path.home() / "Music" / "LIA"

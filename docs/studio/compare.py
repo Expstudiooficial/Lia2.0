@@ -15,6 +15,8 @@ def prepare(a, b, out, seed):
         )
     rng = random.Random(seed)
     rng.shuffle(pairs)
+    sides=[i%2 for i in range(len(pairs))]
+    rng.shuffle(sides)
     review = out / "review"
     review.mkdir(parents=True, exist_ok=False)
     with (
@@ -37,8 +39,7 @@ def prepare(a, b, out, seed):
             ]
         )
         for i, name in enumerate(pairs, 1):
-            order = [a, b]
-            rng.shuffle(order)
+            order = [a,b] if sides[i-1] else [b,a]
             answer.writerow([i, name, order[0] == a])
             rows.writerow(
                 [

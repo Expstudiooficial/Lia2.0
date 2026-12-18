@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           py="$RUNNER_TEMP/lia-release/bin/python"
-          "$py" -m pip install numpy imageio-ffmpeg Pillow
+          "$py" -m pip install numpy imageio-ffmpeg Pillow mido
           "$py" -m unittest discover -s tests -p test_prism.py
           "$py" - <<'PYTHON'
           from lia import LiaEngine
@@ -54,7 +54,7 @@ jobs:
           for prompt in ["/image 3d robot neon square waving seed 71", "/music house 12s about a neon robot singer luna seed 71 sing la na oh"]:
               print(engine.respond(prompt).text)
           PYTHON
-          "$py" -m unittest discover -s tests -p test_studio.py
+          "$py" -m unittest discover -s tests -p 'test_studio*.py'
           "$py" - <<'PY'
           from pathlib import Path
           from lia.projects import load
@@ -62,6 +62,8 @@ jobs:
           p = render(load("docs/studio/lofi.json"), "dist/examples")
           for suffix in (".mp4", ".mid"):
               p.with_suffix(suffix).replace(Path("dist/Harbor"+suffix))
+          flight = render(load("docs/studio/flight.json"), "dist/examples")
+          flight.replace("dist/Flight.mp4")
           PY
           cp docs/studio/atlas.png dist/Atlas.png
           zip -q -j dist/Studio-projects.zip docs/studio/*.json
@@ -75,7 +77,7 @@ jobs:
           set -euo pipefail
           cd dist
           wheel=$(basename ./*.whl)
-          sha256sum "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Studio-projects.zip Harbor.mp4 Harbor.mid > SHA256SUMS.txt
+          sha256sum "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Flight.mp4 Studio-projects.zip Harbor.mp4 Harbor.mid > SHA256SUMS.txt
           cat > "$RUNNER_TEMP/lia-notes.md" <<NOTES
           LIA is a local NTOC/PI starter engine under GPLv3. This release includes the terminal client, 383 starter templates and seed knowledge. Python 3.10+ is supported, with no runtime dependencies.
 
@@ -91,6 +93,6 @@ jobs:
           Use /why in chat to inspect the last reply. Cofriend app downloads have their own release tracks.
           NOTES
           tag="lia-v$LIA_RELEASE_VERSION"
-          gh release create "$tag" "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Studio-projects.zip Harbor.mp4 Harbor.mid SHA256SUMS.txt \
+          gh release create "$tag" "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Flight.mp4 Studio-projects.zip Harbor.mp4 Harbor.mid SHA256SUMS.txt \
             --target "$GITHUB_SHA" --title "LIA $LIA_RELEASE_VERSION · Prism and Pulse" \
             --notes-file "$RUNNER_TEMP/lia-notes.md" --prerelease

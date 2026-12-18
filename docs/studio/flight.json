@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "engine": "pulse",
+  "settings": {
+    "style": "synthwave",
+    "seconds": 12,
+    "bpm": 110,
+    "seed": 202,
+    "drums": true,
+    "dark": true,
+    "parts": [
+      "piano",
+      "guitar"
+    ],
+    "key": "d",
+    "backdrop": {
+      "scene": "canvas",
+      "palette": "night",
+      "shape": "wide",
+      "seed": 42,
+      "weather": "clear",
+      "view": "auto",
+      "pose": "idle",
+      "layers": [
+        {
+          "name": "planet",
+          "x": 0.73,
+          "y": 0.25,
+          "size": 0.36,
+          "color": "",
+          "angle": 0,
+          "material": "matte",
+          "mask": ""
+        },
+        {
+          "name": "shuttle",
+          "x": 0.4,
+          "y": 0.6,
+          "size": 0.62,
+          "color": "",
+          "angle": 0,
+          "material": "matte",
+          "mask": ""
+        }
+      ],
+      "recipe": "fantasy/shuttle/planet",
+      "resolution": [],
+      "color": "",
+      "material": "matte",
+      "pixel": false,
+      "title": "",
+      "traced": false,
+      "camera": "eye"
+    },
+    "output": "mp4",
+    "singer": "",
+    "syllables": [],
+    "theme": "",
+    "form": [],
+    "muted": [],
+    "solo": "",
+    "swaps": [],
+    "versions": [],
+    "notes": [],
+    "gains": [],
+    "motion": [
+      [
+        0,
+        0,
+        "orbit",
+        0.085
+      ],
+      [
+        0,
+        1,
+        "float",
+        0.085
+      ],
+      [
+        12,
+        1,
+        "pulse",
+        0.085
+      ]
+    ],
+    "kit": 0,
+    "lift": false,
+    "outro": 0,
+    "delay": 50,
+    "reverb": 50,
+    "compression": 50,
+    "treble": 50
+  }
+}
