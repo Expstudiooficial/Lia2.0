@@ -14,14 +14,17 @@ from dataclasses import dataclass, replace
 from .atlas import Layer, recipes
 from .scene_edit import interpret, edit as modify, composite
 
-from .figures import FIGURES, render_figure
+from .figures import FIGURES as CHARACTERS, render_figure
+from .sculpt import SCULPTS
+
+FIGURES = CHARACTERS + SCULPTS
 
 ROOT = Path(__file__).parent / "data" / "image_templates"
 ARCHIVE = (
     "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.19.3/skimage/data/"
 )
 HELP = (
-    "Try /image forest sunset wide seed 42. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
+    "Try /image pagoda sunset or /image 3d gold metal knot, bloom or coil. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
     "city, ocean, desert, galaxy and rocket. Use /image web galaxy for a verified "
     "archive download, /image remix night or /image variation to revise a scene."
 )
@@ -90,7 +93,7 @@ def cover_for(song):
     )
     catalog = library()
     rng = random.Random(song.seed)
-    subjects = [*FIGURES, *catalog["scenes"]]
+    subjects = [*FIGURES, "pagoda", *catalog["scenes"]]
     scene = next(
         (
             name
@@ -102,6 +105,10 @@ def cover_for(song):
     if not scene:
         scene = rng.choice(
             {
+                "jazz": ["city", "pagoda"],
+                "folk": ["pagoda", "forest"],
+                "arcade": ["coil", "knot"],
+                "classical": ["bloom", "pagoda"],
                 "house": ["city", "ocean"],
                 "lofi": ["forest", "city"],
                 "trap": ["desert", "city"],
@@ -154,7 +161,7 @@ def plan(q, catalog, last, song):
         q,
     )
     if not natural and re.match(
-        r"^(?:make|generate|create)(?: me)? (?:a |an )?3d (?:character|robot|bunny|bear|alien|rabbit)\b",
+        r"^(?:make|generate|create)(?: me)? (?:a |an )?3d (?:character|robot|bunny|bear|alien|rabbit|bloom|coil|knot)\b",
         q,
     ):
         natural = re.match(r"^\w+ ", q)
@@ -207,13 +214,22 @@ def plan(q, catalog, last, song):
         base.scene,
     )
     match = re.search(r"\bseed (\d{1,10})\b", q)
-    figure = next((name for name in FIGURES if name in words), None)
+    figure = next(
+        (
+            name
+            for name in FIGURES
+            if name in words and (name != "bloom" or "3d" in words)
+        ),
+        None,
+    )
     if "rabbit" in words:
         figure = "bunny"
     if figure or ("character" in words and not scene):
         scene = figure or random.Random(int(match[1]) if match else base.seed).choice(
-            FIGURES
+            CHARACTERS
         )
+    if words & {"pagoda", "sakura"}:
+        scene = "pagoda"
     if "web" in words and scene not in catalog["photos"]:
         raise ValueError(HELP)
     palette = next((k for k in catalog["palettes"] if k in words), base.palette)
@@ -263,9 +279,25 @@ def plan(q, catalog, last, song):
         ),
         catalog,
     )
+    if scene in SCULPTS:
+        from .atlas import COLORS
+
+        spec = replace(
+            spec,
+            scene=scene,
+            layers=(),
+            color=next((k for k in COLORS if k in words), base.color),
+            material=next(
+                (k for k in ("metal", "glossy", "matte") if k in words), base.material
+            ),
+        )
+    if scene == "pagoda":
+        spec = replace(spec, scene=scene, layers=())
+        if weather == "aurora":
+            raise ValueError("Choose rain, snow or clear for the pagoda.")
     if "path traced" in q or "path tracing" in q or "cycles" in words:
         if spec.scene not in FIGURES:
-            raise ValueError("Cycles supports 3D robot, bunny, alien and bear.")
+            raise ValueError("Choose a 3D character or sculpture for Cycles.")
         spec = replace(spec, traced=True)
     if "raster" in words:
         spec = replace(spec, traced=False)
@@ -314,6 +346,14 @@ def draw(spec, catalog, online=False):
     top, sky, light, mid, ink = map(
         ImageColor.getrgb, catalog["palettes"][spec.palette]
     )
+    if spec.scene in SCULPTS:
+        from .sculpt import preview
+
+        return preview(spec, catalog["palettes"][spec.palette], (w, h))
+    if spec.scene == "pagoda":
+        from .inklake import paint
+
+        return paint(spec, catalog["palettes"][spec.palette], (w, h))
     if spec.scene in FIGURES:
         return render_figure(spec, (w, h), (top, sky, light, mid, ink))
 
@@ -494,6 +534,10 @@ def library():
 
 def soundtrack(spec):
     style = {
+        "bloom": "classical",
+        "coil": "arcade",
+        "knot": "jazz",
+        "pagoda": "folk",
         "canvas": "lofi",
         "robot": "house",
         "bunny": "lofi",
@@ -568,7 +612,7 @@ def image_turn(text, last, song, *, snapshot=None, cancel=None):
 
         project_path = save(spec, path)
         if spec.scene in FIGURES:
-            from .model_export import export
+            from .model_export import export, audit
 
             try:
                 model = export(spec, catalog["palettes"][spec.palette], path)
@@ -578,6 +622,7 @@ def image_turn(text, last, song, *, snapshot=None, cancel=None):
                     credit += f" · [Save Blender project]({project.as_uri()})"
                 else:
                     credit += "\n\nIn Blender, choose File → Import → glTF 2.0."
+                credit += audit(model)
             except OSError:
                 credit = "The PNG was saved, but writing the 3D model failed."
         return (

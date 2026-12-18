@@ -1,4 +1,4 @@
-name: Build Cofriend 1.2.0
+name: Build Cofriend 1.3.0
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cofriend-1-2
+  group: cofriend-1-3
   cancel-in-progress: false
 
 jobs:
@@ -36,8 +36,8 @@ jobs:
           working-directory: build/native
           target: ${{ matrix.target }}
           runner-python-version: '3.12'
-          build-number: 6
-          build-version: 1.2.0
+          build-number: 7
+          build-version: 1.3.0
           output-directory: build/app
       - name: Verify the Android package
         if: matrix.target == 'apk' && inputs.platform != 'windows'
@@ -50,16 +50,36 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               if "AndroidManifest.xml" not in z.namelist() or z.testzip():
                   raise SystemExit("Corrupt APK")
-          shutil.copyfile(apk,"downloads/cofriend-1.2.0-android.apk")
+          shutil.copyfile(apk,"downloads/cofriend-1.3.0-android.apk")
           PY
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --print-certs downloads/*.apk
+      - uses: actions/checkout@v6
+        if: matrix.target == 'windows' && inputs.platform != 'android'
+        with:
+          repository: zachshallbetter/blender-mcp-rs
+          ref: 4f5f2af6713effd2bbabebc218bd4f4f60c5b929
+          path: rust-audit
+          persist-credentials: false
+      - name: Bundle and test offline Blender MCP geometry audit
+        if: matrix.target == 'windows' && inputs.platform != 'android'
+        shell: pwsh
+        run: |
+          cargo build --manifest-path rust-audit/Cargo.toml --release --locked -p blender-mcp-cli
+          if ($LASTEXITCODE) { throw 'Audit build failed' }
+          $env:PYTHONPATH = 'src'
+          python -m pip install numpy Pillow
+          python -c "from lia.prism import Picture,library; from lia.model_export import glb; open('probe.glb','wb').write(glb(Picture('knot','night','square',3),library()['palettes']['night']))"
+          $report = rust-audit/target/release/blender-mcp.exe audit probe.glb --json | ConvertFrom-Json
+          if ($report.total_triangles -ne 30720) { throw 'Mesh audit failed' }
+          Copy-Item rust-audit/target/release/blender-mcp.exe build/native/build/app/
+          Copy-Item rust-audit/LICENSE-MIT build/native/build/app/blender-mcp-LICENSE-MIT.txt
       - name: Verify the Windows window and package the app
         if: matrix.target == 'windows' && inputs.platform != 'android'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = Get-ChildItem build/native/build/app -Filter *.exe | Select-Object -First 1
+          $exe = Get-ChildItem build/native/build/app -Filter *.exe | Where-Object Name -ne "blender-mcp.exe" | Select-Object -First 1
           if (!$exe) { throw 'No executable' }
           $app = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
           try {
@@ -76,7 +96,7 @@ jobs:
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
           New-Item -ItemType Directory downloads
-          Compress-Archive -Path "build/native/build/app/*" -DestinationPath downloads/cofriend-1.2.0-windows.zip
+          Compress-Archive -Path "build/native/build/app/*" -DestinationPath downloads/cofriend-1.3.0-windows.zip
       - uses: actions/upload-artifact@v7
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         with:

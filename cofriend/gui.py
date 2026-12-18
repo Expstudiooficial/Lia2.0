@@ -46,7 +46,7 @@ from .reactions import ALLOWED_EMOJIS, PinnedMessages, ReactionStore
 from .reasoning import Effort
 from .subagents import SubagentTeam, format_report
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 EFFORTS = [Effort.AUTO, Effort.LOW, Effort.MEDIUM, Effort.HIGH]
 
 

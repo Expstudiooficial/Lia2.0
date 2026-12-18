@@ -31,6 +31,20 @@ def path(edges, start, end):
 
 
 def reason(q, ctx):
+    # Resolve a bare numeric reply only immediately after an unresolved difference.
+    pending = ctx.get("count_pending")
+    if (
+        pending
+        and ctx.get("last_intent") == "quantities"
+        and re.fullmatch(r"\d{1,12}", q)
+    ):
+        q = f"{pending[0]} has {q} {pending[1]}"
+    comparison = re.fullmatch(
+        rf"who has (more|fewer)(?: ({NAME}))?[, ]+({NAME}) (?:or|and) ({NAME})", q
+    )
+    difference = re.fullmatch(
+        rf"how many (more|fewer)(?: ({NAME}))? does ({NAME}) have than ({NAME})", q
+    )
     fact = FACT.fullmatch(q)
     ask = QUESTION.fullmatch(q)
     change = CHANGE.fullmatch(q)
@@ -40,7 +54,9 @@ def reason(q, ctx):
         if last and ctx.get("last_intent") == "quantities"
         else None
     )
-    if fact:
+    if comparison or difference:
+        unit = (comparison or difference)[2] or last
+    elif fact:
         a, n, op, unit, b = fact.groups()
         if bool(op) != bool(b) or unit in (
             "am",
@@ -92,8 +108,24 @@ def reason(q, ctx):
             + f" = {amount} {unit}."
         )
 
+    ctx.pop("count_pending", None)
     ctx["count_subject"] = unit
     ctx["count_proof"] = None
+    if comparison or difference:
+        direction, _, a, b = (comparison or difference).groups()
+        relative = path(edges, a, b)
+        if not relative:
+            return f"I need a link between {label(a)} and {label(b)} for {unit}."
+        delta, chain = relative
+        ctx["count_proof"] = (
+            " → ".join(label(x) if x else "baseline" for x in chain)
+            + f" gives a signed difference of {delta} {unit}."
+        )
+        if not delta:
+            return f"{label(a)} and {label(b)} have the same number of {unit}."
+        if comparison and (delta > 0) != (direction == "more"):
+            a, b, delta = b, a, -delta
+        return f"{label(a)} has {abs(delta)} {'more' if delta>0 else 'fewer'} {unit} than {label(b)}."
     if fact:
         b = b or ""
         delta = int(n) * (-1 if op in ("fewer", "less") else 1)
@@ -113,6 +145,7 @@ def reason(q, ctx):
             return "This chat has reached the count limit."
         groups[unit] = edges
         if not value(a):
+            ctx["count_pending"] = (b, unit)
             return f"I have the difference. How many {unit} does {label(b)} have?"
         ctx["count_proof"] = proof(a)
         return f"{label(a)} {'have' if a=='i' else 'has'} {value(a)[0]} {unit}."

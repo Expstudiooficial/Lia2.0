@@ -21,6 +21,7 @@ PROGRAM = {
     "synth": 80,
 }
 TRACKS = tuple(PROGRAM) + ("drums", "counter")
+PROGRAM.update(chip=80,upright=32)
 SECTIONS = ("intro", "verse", "chorus", "bridge", "outro")
 
 

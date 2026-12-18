@@ -17,10 +17,22 @@ from .grooves import rhythm
 from .score import Note, revise, section, midi, DRUMS, SECTIONS
 from .instruments import EDIT, arrange, layers, timbre
 
-TEMPO = {"synthwave": 108, "lofi": 82, "house": 124, "ambient": 72, "trap": 144}
+from .bands import LEAD, CHANGES, play
+
+TEMPO = {
+    "jazz": 128,
+    "folk": 86,
+    "arcade": 152,
+    "classical": 76,
+    "synthwave": 108,
+    "lofi": 82,
+    "house": 124,
+    "ambient": 72,
+    "trap": 144,
+}
 HELP = (
     "Try /music synthwave 20s 110 bpm seed 42. Choose synthwave, lofi, "
-    "house, ambient or trap, 1–300 whole seconds (5m max) and 60–180 BPM. "
+    "house, ambient, jazz, folk, classical, arcade or trap, 1–300 whole seconds (5m max) and 60–180 BPM. "
     "Add piano, guitar, marimba, choir, strings, flute or bells. Use /music remix faster, /music remix no drums or /music variation."
 )
 RATE = 44100
@@ -113,6 +125,15 @@ def duration(q, default):
 
 def parse(text, last=None):
     q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?")).replace("lo-fi", "lofi")
+    q = re.sub(
+        r"\b(chiptune|8-bit|8bit|fingerstyle|orchestral|swing)\b",
+        lambda m: {
+            "fingerstyle": "folk",
+            "orchestral": "classical",
+            "swing": "jazz",
+        }.get(m[0], "arcade"),
+        q,
+    )
     if last:
         cue = re.fullmatch(
             r"animate layer (\d+) (float|orbit|pulse|still)(?: from beat (\d+))?", q
@@ -212,7 +233,7 @@ def parse(text, last=None):
         r"\b(?:not|never|don't|how to|that plays|that makes)\b", q
     ):
         return None
-    if re.search(r"\b(?:rock|metal|jazz|classical|country|reggae|orchestral)\b", q):
+    if re.search(r"\b(?:rock|metal|country|reggae)\b", q):
         raise ValueError(HELP)
     edit = bool(
         re.fullmatch(EDIT, q)
@@ -229,7 +250,11 @@ def parse(text, last=None):
 
     tempo = base.bpm if style == base.style else TEMPO[style]
     tempo += 12 if "faster" in q else -12 if "slower" in q else 0
-    drums = base.drums if style == base.style else style != "ambient"
+    drums = (
+        base.drums
+        if style == base.style
+        else style not in ("ambient", "classical", "folk")
+    )
     layer_text = re.sub(
         r"\b(?:male |female )?(?:voice|singer|vocals?|singing)\b", "", q
     )
@@ -281,7 +306,16 @@ def score(song):
     root = rng.randrange(45, 52)
     if song.key:
         root = 42 + (NOTES[song.key] - 42) % 12
-    progression = rng.choice([(0, -2, 2, -1), (0, 3, -2, 4), (0, -1, -2, -1)])
+    progression = rng.choice(
+        {
+            "lofi": [(1, 4, 0, 5), (3, 2, 1, 0), (0, 2, 5, 1)],
+            "house": [(0, 0, 3, 4), (5, 3, 0, 4), (0, 4, 5, 3)],
+            "ambient": [(0, 0, 3, 3), (0, 2, 0, 5), (0, 0, -2, -2)],
+            "trap": [(0, 0, -1, 0), (0, -2, 0, -1), (0, 0, 0, 3)],
+        }.get(song.style, [(0, -2, 2, -1), (0, 3, -2, 4), (0, -1, -2, -1)])
+    )
+    if song.style in CHANGES:
+        progression = rng.choice(CHANGES[song.style])
     from .projects import choose
 
     def candidate():
@@ -297,7 +331,7 @@ def score(song):
         + abs(notes[-1] - notes[0]) * 0.25,
     )
     palette = random.Random(song.seed ^ 711)
-    lead_kind = palette.choice(
+    lead_kind = LEAD.get(song.style) or palette.choice(
         {
             "lofi": ("piano", "marimba", "guitar"),
             "house": ("lead", "marimba", "bells"),
@@ -372,7 +406,7 @@ def score(song):
         d = harmony[pos % 4]
         if pos == 7:
             d = 4 if phrase % 2 else -1
-        if chorus:
+        if chorus and song.style not in CHANGES:
             intensity *= 1.13 if song.lift else 1.06
             d = (0, 4, -2, 3)[pos % 4]
             voice(
@@ -396,16 +430,45 @@ def score(song):
         if version:
             variation = random.Random(song.seed + version * 179 + bar)
             phrase_motif = [variation.choice((0, 2, 4, 5, 7)) for _ in phrase_motif]
+        if song.style in CHANGES:
+            d = (3, 1, 5, 4)[pos % 4] if bridge else progression[pos]
+            if chorus:
+                intensity *= 1.24 if song.lift else 1.09
+                phrase_motif = [n + 2 for n in phrase_motif]
+            play(song, voice, bar, d, beat, phrase_motif, label)
+            arrange(parts, voice, bar, d, beat, end, phrase_motif)
+            if song.singer:
+                for t in (0, 1.5, 2.5):
+                    voice(
+                        (bar + t) * beat,
+                        beat * 0.93,
+                        0.36,
+                        0,
+                        "singer",
+                        d + 7 + phrase_motif[sung % 8],
+                    )
+                    sung += 1
+            continue
         arrange(parts, voice, bar, d, beat, end, phrase_motif)
-        for j in range(4):
-            voice(
-                bar * beat,
-                beat * 4.6,
-                0.045 if song.parts else 0.12,
-                (j - 1.5) * 0.33,
-                "pad",
-                d + j * 2,
-            )
+        # Different backing gestures leave space for the lead.
+        starts, span, sound, voicing = {
+            "house": ((0.5, 1.5, 2.5, 3.5), 0.36, "synth", (0, 2, 4)),
+            "lofi": ((0, 2.65), 1.82, "piano", (0, 4, 6, 9)),
+            "trap": ((0, 3.5), 0.64, "bells", (0, 4)),
+            "ambient": ((0,), 5.8, "strings", (0, 4, 8)),
+            "synthwave": ((0,), 4.6, "pad", (0, 2, 4, 6)),
+        }[song.style]
+        for offset in starts:
+            for j, n in enumerate(voicing):
+                voice(
+                    (bar + offset) * beat,
+                    beat * span,
+                    0.045 if song.parts else 0.12,
+                    (j - 1.5) * 0.33,
+                    sound,
+                    d + n,
+                    "pad",
+                )
         kick, snare, hat, bass, lead = rhythm(song.style, song.seed, bar // 4)
         if song.kit:
             kick, snare, hat, _, _ = rhythm(
@@ -472,7 +535,15 @@ def score(song):
                     voice(t + beat / 8, 0.08, 0.12, -0.35, "hat")
     label = section(song, end)
     for d in (() if end >= beats else (-7, 0, 2, 4, 7)):
-        voice(end * beat, song.seconds - end * beat, 0.2, d / 20, "pad", d)
+        voice(
+            end * beat,
+            song.seconds - end * beat,
+            0.2,
+            d / 20,
+            LEAD.get(song.style, "pad"),
+            d,
+            "pad",
+        )
     if song.smooth_harmony:
         from .score import smooth
 
@@ -521,6 +592,21 @@ def compose(song, events=None, cancel=None):
             "choir",
         ):
             x = timbre(kind, t, p, 440 * 2 ** ((pitch - 69) / 12), length)
+        elif kind == "chip":
+            x = (
+                sum(
+                    np.sin(h * p) / h
+                    for h in (1, 3, 5, 7, 9)
+                    if h * 440 * 2 ** ((pitch - 69) / 12) < 20000
+                )
+                * 0.86
+            )
+        elif kind == "upright":
+            x = (
+                np.sin(p + 0.21 * np.sin(p) * np.exp(-14 * t))
+                + 0.45 * np.sin(2 * p) * np.exp(-3 * t)
+                + 0.18 * np.sin(3 * p) * np.exp(-9 * t)
+            ) * np.exp(-2.2 * t)
         elif kind == "synth":
             x = np.sin(p + 2.6 * np.exp(-4 * t) * np.sin(p * 0.5)) * np.exp(-1.4 * t)
         elif kind == "kick":

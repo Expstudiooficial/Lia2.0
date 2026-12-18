@@ -148,3 +148,21 @@ Inputs stay outside the reference library. The source must match the project has
 Run trial.py with two separately installed versions, the same random seed and different output directories. Run compare.py as above. The package balances the side assignments. Use ratings.py key.csv reviewer1.csv reviewer2.csv after the reviewers finish. Valid ratings are A, B, tie and fail. This produces counts and pairwise agreement without guessing missing ratings.
 
 Only older Prism has been paired locally. No independently rated comparison with a neural renderer has been conducted. The next step is for independent raters to supply a licensed baseline and held-out prompts, rate the randomized pairs and publish the scores. GPU acceleration has no measured advantage in this CPU environment and remains disabled. No automatic metric substitutes for human evaluation of appearance, phrasing, vocals or musicality.
+
+## Alpha 19 and Cofriend 1.3
+
+Try these commands in one conversation.
+
+```text
+/image pagoda sunset seed 42
+image, make it square and night then add snow
+/music folk g major 18s wav seed 91
+song, switch to jazz and make it 8 bpm faster then add guitar
+/image 3d gold metal knot night seed 3
+```
+
+Studio has six new quick starts. Pulse adds triplet fingerpicking (folk), swung piano and walking bass (jazz), broken piano chords and strings (classical), and chip oscillators (arcade). Existing genres use different backing patterns and chord families. Re-rendering older projects can sound different. Keep a copy of the original audio for exact playback. The edit planner accepts up to eight supported steps, renders once and keeps one undo entry. A style switch selects the new default tempo and percussion. Use an explicit song or image prefix after switching topics.
+
+Prism adds lake prints with seeded trees, layered ridges and reflected light. Its knot, bloom and coil sculptures use continuous swept meshes with 15,360 vertices and 30,720 triangles each. Try `/image 3d teal bloom neon seed 5` or `/image 3d silver coil emerald seed 9`. The built-in CPU preview approximates the sweep using rounded segments. GLB export works offline. A local Blender installation on PATH enables .blend conversion and optional Cycles rendering.
+
+Windows packaging builds the MIT-licensed [blender-mcp-rs CLI](https://github.com/zachshallbetter/blender-mcp-rs/tree/4f5f2af6713effd2bbabebc218bd4f4f60c5b929) from pinned source and tests its offline audit on a generated mesh. Python users can put blender-mcp on PATH for the same counts. LIA invokes only the audit command on its own GLB. No server, listener or Blender add-on is enabled. Android uses the internal preview and GLB export.

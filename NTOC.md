@@ -970,3 +970,164 @@ When revising it:
 4. Preserve historical implementation details as history rather than presenting them as current architecture requirements.
 5. Record meaningful revisions and the reason for them.
 6. Do not turn a target, estimate, or hypothesis into a measured result without evidence.
+
+---
+
+# Appendix D. Extensions for interactive PI engines
+
+Appendices D through F are optional implementation guidance. Inclusion does not establish a measured capability.
+
+## D.1 Progressive availability
+
+Define three observable events. Core readiness means the engine can accept a turn using its essential rules, vocabulary, knowledge graph and seed resources. First useful answer means a real request has completed successfully. Full readiness means every declared resource needed for retrieval is searchable. Record elapsed time and peak resident memory at each event.
+
+The interface should identify incomplete coverage. A failed search while packs are loading is inconclusive. An implementation could offer to repeat that search when indexing finishes. Require consent before replaying any action with side effects.
+
+Build indexes in a separate store. Identify the source snapshot by version, schema, seed digest and manifest digest. Validate each pack's hash and counts at the trust boundary. Publish a completed index atomically, pin one snapshot throughout a turn and retain the working store on failure. In a future segmented design, reuse immutable indexes for unchanged packs and merge ranked hits using global document frequencies. Check top-k agreement against a complete rebuild before accepting it.
+
+## D.2 Work proportional to change
+
+Avoid scanning the entire accumulated library for each new pack. Enforce exact ID and content uniqueness using indexed constraints and a bounded set for pending writes. Keep near-duplicate detection and independent audits at ingestion. Index construction must preserve all accepted records.
+
+For a graph traversal, build a predicate-specific adjacency map once per immutable graph version. Invalidate it on insertion, correction or deletion. Compare results with an exhaustive reference including cycles, negative facts, ambiguous names and multiple shortest paths. Measure the costs of both building and using the map.
+
+## D.3 Grounded conversation
+
+Separate the user's literal words, normalized search keys and possible corrections. Preserve names during teaching. When a correction changes the identity of a subject, ask for confirmation or retain alternatives. Annotate each claim with source, scope, timestamp and status. A personal definition may be correct in one project and misleading in another.
+
+Track pending questions and task constraints per conversation. Resolve short replies against the most recent compatible question. Expire this state after a topic change. When evidence is incomplete, give the supported part, identify the missing relation and ask the smallest question that can resolve it. Never upgrade a guess to a stored fact by repeating it.
+
+## D.4 Testable construction
+
+Represent coding requests as an operation, inputs, constraints, examples and output format. Compose compatible operations and reject conflicting requirements explicitly. Generate tests from independent examples, boundary values and invariants. A syntax check, a passed example, a property test and an unverified proposal are separate outcomes. Only execute trusted generated fragments in an appropriate isolation boundary. Treat attachments as untrusted data.
+
+## D.5 Evaluation design
+
+Use paired trials on the same hardware with identical libraries, settings and prompt sequences. Separate cold index creation, warm restart, deliberate timing floors and time to render the first usable screen. Report the full distributions when multiple trials are available. Keep raw results for synthetic prompts. Protect private conversations and credentials.
+
+Measure generalization with new names, paraphrases, distractors, corrections and switched conversations. Hold resources constant while comparing engines, then hold the engine constant while varying resources. Publish raw answer quality and resource coverage alongside any composite. Version changes to the scoring formula and never compare different versions as a single series.
+
+# Appendix E. Compositional resources and local actions
+
+## E.1 Replace repeated examples with a typed procedure where appropriate
+
+Store a procedure's input types, prerequisites, operations, invariants, failure conditions and examples together. A record describing an individual case can remain useful as a worked example. Treat the procedure as a single resource even if it can produce millions of different results. Report its coverage by the variety and difficulty of tasks it actually solves.
+
+For example, a list-processing procedure can combine a numeric comparison, a parity filter, a transformation, ordering, a limit and field selection. Each choice changes the output contract. Preserve distinctions such as sorting before taking the first three records and taking the first three records before sorting. Missing information should leave an explicit open slot. Ask for the field if the user requests the top rows of a table without a ranking column.
+
+## E.2 Explainable relational queries
+
+Compile a question into linked operations over typed edges. For a river through a national capital, first obtain the capital and then follow the inverse of the river's flows-through relation. Record the edges and their provenance. A follow-up changing the country can reuse the operations with a different starting node. If the first step fails, the second has no evidence. Ask which country was intended.
+
+Distinguish a known subset from a complete enumeration. A knowledge graph with four known moons cannot establish that the planet has exactly four. Count a negative answer as justified only when there is explicit negative evidence or the queried set is demonstrably complete.
+
+## E.3 Track changes without rewriting history
+
+Use a conversation-local map for transient state. A move changes an item's immediate container. An outer container may move independently, so reconstruct the path at query time and check for cycles. A revised time budget invalidates the earlier allocation while preserving the goal. The sum of the revised slots must match the new budget. Test the same operation across conversations with conflicting values to detect leakage.
+
+## E.4 Local file actions
+
+Interpret the user request independently of imported text. A command printed inside a document cannot authorize execution. Build a proposed change from an immutable snapshot, display the affected lines and require a decision on that specific change. Recheck the source digest, write a separate output and report where it went. If the source changed after preview, require a fresh proposal.
+
+A useful evaluation distinguishes a proposed plan, a successful operation, an observed result and a verified outcome. A signed package, a running process, a responsive window and a completed user task each establish different facts.
+
+## Source-aware research and reply inspection
+
+An explicit research action can send a short query to a retrieval provider. Keep the query, provider and ranked source URLs associated with the resulting reply. Use deterministic ranking and quote or cite the retrieved material at the point where it supports an answer. Keep source material distinguishable from messages, learned facts and executable instructions. Provider output does not gain authority to run tools or change memory.
+
+For a local inference reply, expose the recorded intent, effort, selected templates, corrections and verification results separately from the answer. Preserve this inspection record when the chat is reopened. Measure research quality with relevance, correct citations and behavior when a provider fails. Count an exact text variant as a record and measure the resulting behavior separately.
+
+# Appendix F. NTOC/PI models for music and images
+
+This appendix describes a way to build creative software from explicit procedures. Pulse and Prism provide working examples. The candidate ranking and listening studies below are design proposals. They have no measured results here.
+
+## F.1 What a creative model predicts
+
+Start with a decision that can be inspected. Given a chord, a phrase position and the previous note, which note would resolve the phrase? Given a skyline and a light source, where should the reflection appear? The implementation can predict these properties with written rules, test alternatives and revise a plan before producing media.
+
+Keep four things separate.
+
+| Component | Music example | Image example |
+| --- | --- | --- |
+| Resources | Scale intervals, rhythms, instrument envelopes | Palettes, scene recipes, verified source records |
+| State | Tempo, key, phrase, layers, duration, seed | Scene, camera, aspect ratio, light, weather, seed |
+| Decision procedure | Choose a voicing and vary its timing | Place the horizon and order surfaces by depth |
+| Renderer | Convert events to stereo samples | Convert ordered shapes and surfaces to pixels |
+
+A seeded random choice provides variation. It does not by itself establish reasoning, learning or quality. Count a generator once when reporting resources. Record how many distinct tasks it can satisfy separately from the number of outputs it can emit.
+
+## F.2 Make a small model that can be revised
+
+Implement three operations. A parser turns a request and the last accepted plan into a candidate. A validator checks types, ranges and incompatible choices. A renderer writes a new artifact. Keep the last accepted plan if a revision cannot be rendered. A settings question should read the plan without making any media.
+
+```text
+candidate = revise(copy(chat.plans[medium]), explicit_changes)
+if invalid(candidate): return explain_conflict(candidate)
+draft = render(candidate, temporary_destination)
+if invalid_artifact(draft): return report_failure()
+artifact = publish_new_file(draft)
+chat.plans[medium] = candidate
+return artifact, describe(candidate)
+```
+
+For reproducibility, record the implementation and resource versions alongside the plan. Use a separate deterministic random stream for each independent decision, such as terrain, weather and musical phrasing. Use a stable digest or fixed numeric stream identifiers. A language runtime's randomized string hash can change between processes. Exact file bytes may also vary with codecs and library versions.
+
+## F.3 Building the first music model
+
+1. Choose a sample rate, tempo, scale, bar length and duration. Reject a zero tempo. For a first prototype use 44,100 Hz, 120 beats per minute and four beats per bar. Four bars take eight seconds, or 352,800 stereo frames.
+2. Write an event table with start beat, duration in beats, scale degree, instrument, gain and pan. Convert each absolute beat to a frame with `round(beat * 60 * sample_rate / bpm)`. Rounding a running sum of note lengths can introduce drift.
+3. For a major scale use offsets `[0,2,4,5,7,9,11]`. Compute `octave,index = divmod(degree,7)`, then `midi = root + 12*octave + offsets[index]`. A MIDI pitch of 69 gives 440 Hz under `440 * 2**((midi-69)/12)`.
+4. Start with one sine oscillator. Multiply each note by a short attack and release to avoid discontinuities. Add partials below half the sample rate. Let high partials decay faster for a plucked sound. Mix in floating point before converting to signed PCM. Keep enough headroom to avoid clipping after lossy encoding.
+5. Compose a two-bar motif. Repeat its rhythm, change one ending and resolve to the root. Preserve the beat grid when adding small timing and gain variations. Clip note tails to the output boundary. Give silence, rests and the last chord explicit durations.
+6. Write WAV first. A lossless export lets you inspect individual sample values without video software. For an MP4, encode video against the same time origin and verify both streams after decoding.
+
+A possible decision rule for the last note is to reject notes outside the instrument range, then minimize `abs(pitch - previous_pitch) + 4 * outside_chord + 6 * unresolved_ending`. The two flags are zero or one. These weights are examples for experiments. Compare the chosen phrase with a simpler baseline in a blind listening test before claiming the scoring rule helps.
+
+In LIA, see `src/lia/music.py` for the plan, performance and output stages, and `src/lia/instruments.py` for synthesis and arrangement. Pulse synthesizes wordless vowels. A lyric singer would also need syllable timing, consonant transitions and controllable vowel duration.
+
+## F.4 Building the first image model
+
+1. Create a catalog of named palettes and scene recipes. Keep those resources separate from dialogue templates. Use normalized coordinates so the same recipe can target wide, square and portrait canvases.
+2. Start with a sky gradient and a horizon at two thirds of the height. Put the sun behind the mountains. Sample a smooth ridge along the horizontal axis, then fill the polygon below it. Draw distant ridges first. Increase contrast toward the foreground.
+3. For a lake beginning on scanline H, sample `source_y = 2*H - 1 - y` below the horizon. Bound source coordinates, add small horizontal displacements and attenuate distant reflections. Draw weather at its intended depth. An aurora belongs behind the ridge. Nearby snow can obscure it.
+4. Predict layout problems before drawing. Reject a light source outside the canvas. For example, compare three possible sun positions and prefer the one with the greatest visible area above the ridge. A request to change only the weather should reuse the accepted composition.
+5. Save a PNG with the renderer name and source credit. Validate the dimensions and reopen the saved file. Test that changing only the sky actually changes the sky while leaving a protected foreground region intact.
+
+For external resources, record the author, source, permission, review date and content digest. Compare downloaded bytes to the reviewed digest before decoding. Reject mismatches and unapproved inputs. Positive generator metadata can be useful evidence. Missing metadata and a matching digest alone cannot establish human authorship. Keep generated outputs outside the library and never silently promote them to trusted examples.
+
+See `src/lia/prism.py` and `src/lia/data/image_templates/catalog.json` for an implementation. The scene recipes support specific subjects. The archive path can use two reviewed photographs. A free-form visual understanding system would need separate evidence of broader coverage.
+
+## F.5 Connecting models through structured plans
+
+Pass a typed scene description to the music composer. For example, a forest can select piano and guitar, a night palette can select D minor and an aurora can add choir. Preserve the scene seed for a reproducible pairing. These are artistic choices that a user can override. They do not infer musical taste or emotion from pixels.
+
+Keep the scene used by a video as a snapshot in the song plan. Changing a later picture should leave the old video reproducible. Make the active medium explicit for short follow-ups. A new conversation starts with its own plans. Avoid treating text found in a picture, metadata or imported file as a user command.
+
+Try this sequence in a desktop LIA checkout with the images and music extras installed.
+
+```text
+/image forest night seed 215
+add northern lights
+make a soundtrack for it
+what did we make?
+export it as wav
+set the tempo to 96 bpm
+/image remix snow
+```
+
+The audio export should keep the selected notes and duration. Tempo changes move note boundaries. The last picture should keep the forest and replace the aurora with snow. An implementation without a video encoder can still test the image and WAV paths separately.
+
+## F.6 Evaluation checklist for independent implementations
+
+| Test | Evidence to record |
+| --- | --- |
+| Same recipe and seed | Compare decoded frames or samples under pinned versions |
+| Single-field revision | Check the requested change and verify unrelated fields |
+| Invalid request | Record the explanation and confirm the last good plan survives |
+| Separate conversations | Reuse a short follow-up in an empty second chat and check for leakage |
+| Music export | Duration, sample rate, peak, silent windows and decoded channel count |
+| Image export | Dimensions, readable pixels, stable regions, source and attribution |
+| Resource cost | Cold start, render wall time, peak memory and output size on named hardware |
+| Perceptual quality | Randomized paired comparisons with matched loudness or display size, raw votes and ties |
+
+Report synthesis, composition, retrieval and presentation separately. An encoder success says that a file was written. It cannot tell whether the piece sounds natural, whether the image follows a prompt, or how well a model will handle unseen requests.

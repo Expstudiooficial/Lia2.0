@@ -5,6 +5,8 @@ import math
 import re
 from .atlas import Layer, COLORS, SUBJECTS, recipes, layout, stage, paint
 from .figures import FIGURES
+from .sculpt import SCULPTS
+FIGURES = FIGURES + SCULPTS
 
 NAMES = "|".join(sorted(SUBJECTS, key=len, reverse=True))
 COLOR = "|".join(COLORS)

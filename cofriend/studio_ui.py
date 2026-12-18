@@ -126,6 +126,12 @@ class Editor:
                 )
             )
         controls.append(ft.Row(wrap=True, controls=buttons))
+        controls.append(ft.Row(wrap=True, controls=[
+            ft.OutlinedButton(content=name, on_click=lambda e, q=prompt: self.command(q))
+            for name,prompt in (("Lake print","/image pagoda sunset"),("Sculpture","/image 3d gold metal knot night"),
+                ("Swing","/music jazz 16s wav"),("Fingerstyle","/music folk g major 16s wav"),
+                ("Chiptune","/music arcade 16s wav"),("Chamber","/music classical 16s wav"))
+        ]))
         if self.p is None:
             controls.append(
                 ft.Text(

@@ -2898,7 +2898,18 @@ class LiaEngine:
             undo=re.fullmatch(r"(undo|redo)(?: (?:the )?(?:last )?(?:change|edit))?",request)
             from .quantities import reason as count_reason
             counts=count_reason(request,self._context)
-            if counts:
+            from .creative_edits import sequence
+            chain = sequence(request,self._context) if not counts else None
+            if chain:
+                kind, snapshot, text = chain
+                tool = "Prism" if kind=="image" else "Pulse"
+                if snapshot is None:
+                    kind="creative_recall"
+                elif kind=="image":
+                    text,self._context["picture"]=image_turn("",previous_image,previous_song,snapshot=snapshot)
+                else:
+                    text,self._context["song"]=music_turn("",previous_song,snapshot=snapshot)
+            elif counts:
                 kind,tool,text="quantities","count graph",counts
             elif undo and active in ("image","music"):
                 text=history(self._context,active,undo[1])
@@ -6942,6 +6953,7 @@ class LiaEngine:
         self._context = {
             "last_intent": intent.name,
             "dialogue": dialogue,
+            **{k:self._context[k] for k in ("counts","count_subject","music_undo","music_redo","image_undo","image_redo") if k in self._context},
             "events": self._context.get("events"),
             "orders": self._context.get("orders", {}),
             "song": self._context.get("song"),
