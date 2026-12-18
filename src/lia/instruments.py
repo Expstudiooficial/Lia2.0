@@ -67,7 +67,12 @@ def timbre(kind, t, p, frequency, duration):
         # A dispersive string blooms after the pick transient.
         x += 0.13 * np.sin(1.002 * p + 0.24 * np.exp(-50 * t)) * np.exp(-1.3 * t)
         x += 0.08 * np.sin(6.004 * p + np.sin(2.04 * p)) * np.exp(-85 * t)
-        return x + body * np.exp(-12 * t) + 0.06 * np.sin(2.003 * p) * np.exp(-1.7 * t)
+        return (
+            0.7 * x
+            + 0.45 * pluck(t, frequency)
+            + body * np.exp(-12 * t)
+            + 0.06 * np.sin(2.003 * p) * np.exp(-1.7 * t)
+        )
     if kind == "marimba":
         # Tuned bar modes with a short mallet attack and a resonant fundamental.
         return (
@@ -170,3 +175,32 @@ def arrange(parts, voice, bar, d, beat, end, motif):
         else:
             for j, offset in enumerate((0, 1.5, 2.5)):
                 play(part, offset, 1.55, 0.15, -0.3, 7 + motif[(bar + j) % 8])
+
+
+def pluck(t, frequency):
+    """Fixed-end string with a triangular initial displacement at 19% length.
+
+    Evaluate the first 32 modes in parallel by inverse FFT per vibration
+    period. Each period attenuates the high modes faster than the fundamental.
+    """
+    import numpy as np
+
+    if not len(t):
+        return t
+    modes = np.arange(1, min(33, int(21000 / frequency) + 1))
+    pick = 0.19
+    coeff = 2 * np.sin(modes * np.pi * pick) / (modes**2 * np.pi**2 * pick * (1 - pick))
+    cycles = t * frequency
+    turns = int(cycles[-1]) + 2
+    # Limit temporary tables for very high MIDI pitches.
+    if turns > 2600:
+        return np.sin(2 * np.pi * cycles) * np.exp(-2 * t)
+    spectrum = np.zeros((turns, 65), dtype=complex)
+    loss = 1.35 + 0.013 * modes**2
+    spectrum[:, modes] = (
+        -64j * coeff * np.exp(-np.arange(turns)[:, None] * loss / frequency)
+    )
+    table = np.fft.irfft(spectrum, n=128).ravel()
+    positions = cycles * 128
+    idx = positions.astype(int)
+    return table[idx] + (positions - idx) * (table[idx + 1] - table[idx])

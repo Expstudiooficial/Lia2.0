@@ -43,6 +43,8 @@ class Picture:
     material: str = "matte"
     pixel: bool = False
     title: str = ""
+    traced: bool = False
+    camera: str = "eye"
 
 
 def verify(data, entry):
@@ -261,6 +263,18 @@ def plan(q, catalog, last, song):
         ),
         catalog,
     )
+    if "path traced" in q or "path tracing" in q or "cycles" in words:
+        if spec.scene not in FIGURES:
+            raise ValueError("Cycles supports 3D robot, bunny, alien and bear.")
+        spec = replace(spec, traced=True)
+    if "raster" in words:
+        spec = replace(spec, traced=False)
+    if spec.scene not in FIGURES:
+        spec = replace(spec, traced=False)
+    if spec.traced:
+        for camera in ("high", "low", "eye"):
+            if camera + " angle" in q:
+                spec = replace(spec, camera=camera)
     if not spec.scene:
         raise ValueError(HELP)
     if spec.scene == "canvas" and weather != "clear":
@@ -286,6 +300,11 @@ def draw(spec, catalog, online=False):
         d.rectangle((0, int(0.85 * h), w, h), (10, 13, 35, 221))
         d.text((w * 0.5, h * 0.92), title, font=font, anchor="mm", fill="#fff2cb")
         return poster
+    if spec.traced and spec.scene in FIGURES and not spec.layers:
+        from .scene_edit import dimensions
+        from .optics import trace
+
+        return trace(spec, catalog["palettes"][spec.palette], dimensions(spec))
     if spec.layers or spec.resolution or spec.scene == "canvas":
         return composite(spec, catalog, draw, online)
     rng = random.Random(spec.seed)
@@ -504,7 +523,7 @@ def soundtrack(spec):
     return f"/music {style} {parts} {key} 20s seed {spec.seed}"
 
 
-def image_turn(text, last, song, *, snapshot=None):
+def image_turn(text, last, song, *, snapshot=None, cancel=None):
     q = " ".join(text.lower().strip(" .!?").split())
     if q.startswith("/image templates"):
         words = q.split()[2:]
@@ -520,7 +539,17 @@ def image_turn(text, last, song, *, snapshot=None):
         if not request:
             return None
         spec, online = request
-        im = draw(spec, catalog, online)
+        if cancel and spec.traced and not spec.layers and not spec.title:
+            from .optics import trace
+            from .scene_edit import dimensions
+
+            im = trace(
+                spec, catalog["palettes"][spec.palette], dimensions(spec), cancel=cancel
+            )
+        else:
+            im = draw(spec, catalog, online)
+        if cancel and cancel.is_set():
+            return "Render cancelled.", last
         folder = (
             Path(os.getenv("LIA_IMAGE_DIR") or Path.home() / "Pictures" / "LIA")
             .expanduser()
@@ -562,6 +591,8 @@ def image_turn(text, last, song, *, snapshot=None):
         )
     except ValueError as exc:
         return str(exc), last
+    except InterruptedError:
+        return "Render cancelled.", last
     except OSError:
         return (
             "Prism couldn't read the verified source or save the PNG. Try an offline scene.",

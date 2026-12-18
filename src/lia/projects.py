@@ -26,7 +26,10 @@ def picture(data):
     data["resolution"] = tuple(data.get("resolution", ()))
     p = Picture(**data)
     if (
-        not isinstance(p.title, str)
+        type(p.traced) != bool
+        or p.camera not in ("low", "high", "eye")
+        or (p.traced and p.scene not in FIGURES)
+        or not isinstance(p.title, str)
         or len(p.title) > 60
         or p.scene not in (*library()["scenes"], *FIGURES, "canvas")
         or p.palette not in library()["palettes"]

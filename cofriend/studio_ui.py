@@ -1,0 +1,406 @@
+"""Non-destructive scene and score editor for Cofriend."""
+
+from dataclasses import replace
+from io import BytesIO
+import threading
+import time
+import flet as ft
+from .atlas import COLORS
+from .prism import Picture, draw, library, image_turn
+from .music import score, music_turn
+from .score import section, revise
+from .projects import remember
+from .scene_edit import dimensions
+
+
+def timeline(song):
+    bars = []
+    for beat in range(0, (song.seconds * song.bpm + 59) // 60, 4):
+        name = section(song, beat)
+        end = min(song.seconds, (beat + 4) * 60 / song.bpm)
+        if bars and bars[-1][0] == name:
+            bars[-1] = (name, bars[-1][1], end)
+        else:
+            bars.append((name, beat * 60 / song.bpm, end))
+    return bars
+
+
+def preview(pic):
+    w, h = dimensions(pic)
+    factor = min(1, 420 / max(w, h))
+    im = draw(
+        replace(
+            pic,
+            traced=False,
+            resolution=(max(1, round(w * factor)), max(1, round(h * factor))),
+        ),
+        library(),
+    )
+    buf = BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def options(items):
+    return [ft.DropdownOption(key=x, text=x.title()) for x in items]
+
+
+class Editor:
+    def __init__(self, app):
+        self.app = app
+        self.page = app.page
+        self.chat = app.conversation_id
+        engine = app.engine
+        self.ctx = (
+            engine._context
+            if self.chat == engine._active_chat
+            else engine._chat_contexts.get(self.chat, {})
+        )
+        self.cancel = threading.Event()
+        self.body = ft.Column(width=540, tight=True, scroll=ft.ScrollMode.AUTO)
+        self.dialog = ft.AlertDialog(
+            title=ft.Text("Creative Studio"),
+            content=self.body,
+            actions=[ft.TextButton(content="Close", on_click=self.close)],
+        )
+        self.generation = 0
+        self.pending = False
+        self.pick(
+            self.ctx.get("last_intent") == "music"
+            and self.ctx.get("song")
+            or self.ctx.get("picture")
+            or self.ctx.get("song")
+        )
+
+    def close(self, e=None):
+        self.cancel.set()
+        self.generation += 1
+        self.page.pop_dialog()
+
+    def pick(self, p):
+        self.p = p
+        self.past = []
+        self.future = []
+        self.selected = 0
+        self.show()
+
+    def change(self, p):
+        if p == self.p:
+            return
+        self.past = (self.past + [self.p])[-16:]
+        self.future = []
+        self.p = p
+        self.show()
+
+    def history(self, undo):
+        src, dest = (self.past, self.future) if undo else (self.future, self.past)
+        if src:
+            dest.append(self.p)
+            self.p = src.pop()
+            self.show()
+
+    def command(self, text):
+        self.close()
+        self.app._prefill(text)
+
+    def show(self):
+        self.generation += 1
+        controls = self.body.controls
+        controls.clear()
+        buttons = []
+        for key, label, prompt in (
+            (
+                "picture",
+                "Prism",
+                "/image template character/fox/crown square night seed 7",
+            ),
+            ("song", "Pulse", "/music lofi piano 16s wav seed 7"),
+        ):
+            obj = self.ctx.get(key)
+            buttons.append(
+                ft.OutlinedButton(
+                    content=label if obj else "New " + label,
+                    on_click=lambda e, o=obj, q=prompt: (
+                        self.pick(o) if o else self.command(q)
+                    ),
+                )
+            )
+        controls.append(ft.Row(wrap=True, controls=buttons))
+        if self.p is None:
+            controls.append(
+                ft.Text(
+                    "Start a scene or track. Return here after generating it to edit layers or arrange the song."
+                )
+            )
+        else:
+            if isinstance(self.p, Picture):
+                self.layers(controls)
+            else:
+                self.tracks(controls)
+            controls.append(
+                ft.Row(
+                    wrap=True,
+                    controls=[
+                        ft.TextButton(
+                            content="Undo",
+                            disabled=not self.past,
+                            on_click=lambda e: self.history(True),
+                        ),
+                        ft.TextButton(
+                            content="Redo",
+                            disabled=not self.future,
+                            on_click=lambda e: self.history(False),
+                        ),
+                        ft.FilledButton(content="Render copy", on_click=self.export),
+                    ],
+                )
+            )
+        self.page.update()
+
+    def layers(self, controls):
+        p = self.p
+        thumb = ft.Image(src="", height=162, fit=ft.BoxFit.CONTAIN, visible=False)
+        loading = ft.Text("Preparing preview…", size=12)
+        controls.extend(
+            [ft.Container(content=thumb, alignment=ft.Alignment.CENTER), loading]
+        )
+        ticket = self.generation
+
+        def paint():
+            try:
+                result = preview(p)
+            except Exception as exc:
+                if ticket == self.generation:
+                    loading.value = str(exc)
+                    self.page.update()
+                return
+            if ticket == self.generation:
+                thumb.src = result
+                thumb.visible = True
+                loading.value = "Preview · " + (p.recipe or p.scene)
+                self.page.update()
+
+        self.page.run_thread(paint)
+        controls.append(
+            ft.Dropdown(
+                label="Light",
+                value=p.palette,
+                options=options(library()["palettes"]),
+                on_select=lambda e: self.change(replace(p, palette=e.control.value)),
+            )
+        )
+        if not p.layers:
+            return
+        i = min(self.selected, len(p.layers) - 1)
+        a = p.layers[i]
+
+        def select(e):
+            self.selected = int(e.control.value)
+            self.show()
+
+        def adjust(**changes):
+            layers = list(p.layers)
+            layers[i] = replace(a, **changes)
+            self.change(replace(p, layers=tuple(layers)))
+
+        controls.append(
+            ft.Dropdown(
+                label="Layer",
+                value=str(i),
+                options=[
+                    ft.DropdownOption(key=str(j), text=f"{j+1}  {v.name.title()}")
+                    for j, v in enumerate(p.layers)
+                ],
+                on_select=select,
+            )
+        )
+        controls.append(
+            ft.Row(
+                wrap=True,
+                spacing=4,
+                controls=[
+                    ft.IconButton(
+                        icon=ft.Icons.CIRCLE,
+                        icon_color=c,
+                        tooltip=name,
+                        on_click=lambda e, n=name: adjust(color=n),
+                    )
+                    for name, c in COLORS.items()
+                ],
+            )
+        )
+        for key, label, maximum in (
+            ("x", "X", 100),
+            ("y", "Y", 100),
+            ("size", "Size", 120),
+            ("angle", "Rotate", 360),
+        ):
+            scale = 1 if key == "angle" else 100
+            controls.append(
+                ft.Row(
+                    controls=[
+                        ft.Text(label, width=52),
+                        ft.Slider(
+                            expand=True,
+                            min=5 if key == "size" else 0,
+                            max=maximum,
+                            divisions=maximum,
+                            value=getattr(a, key) * scale % 360,
+                            label="{value}",
+                            on_change_end=lambda e, k=key, s=scale: adjust(
+                                **{k: e.control.value / s}
+                            ),
+                        ),
+                    ]
+                )
+            )
+        controls.append(
+            ft.TextButton(
+                content="Remove layer",
+                on_click=lambda e: self.change(
+                    replace(p, layers=p.layers[:i] + p.layers[i + 1 :])
+                ),
+            )
+        )
+
+    def tracks(self, controls):
+        p = self.p
+        bars = timeline(p)
+        controls.append(
+            ft.Text(f"{p.seconds} seconds   ·   {p.bpm} BPM   ·   {p.style.title()}")
+        )
+        controls.append(
+            ft.Row(
+                spacing=2,
+                controls=[
+                    ft.Container(
+                        expand=max(1, round((end - start) * 100)),
+                        height=28,
+                        bgcolor={
+                            "intro": "#546d93",
+                            "verse": "#3f847d",
+                            "chorus": "#bb7047",
+                            "bridge": "#835fb5",
+                            "outro": "#566981",
+                        }[name],
+                        border_radius=4,
+                        tooltip=f"{name} {start:.1f}–{end:.1f}s",
+                        content=ft.Text(
+                            name[0].upper(),
+                            text_align=ft.TextAlign.CENTER,
+                            color="#ffffff",
+                        ),
+                    )
+                    for name, start, end in bars
+                ],
+            )
+        )
+        labels = list(dict.fromkeys(x[0] for x in bars))
+        choice = ft.Dropdown(
+            label="Section", options=options(labels), value=labels[0], expand=True
+        )
+        controls.append(
+            ft.Row(
+                controls=[
+                    choice,
+                    ft.OutlinedButton(
+                        content="Regenerate",
+                        on_click=lambda e: self.change(
+                            revise("regenerate " + choice.value, p)
+                        ),
+                    ),
+                ]
+            )
+        )
+        controls.append(
+            ft.Slider(
+                min=60,
+                max=180,
+                divisions=120,
+                value=p.bpm,
+                label="{value} BPM",
+                on_change_end=lambda e: self.change(
+                    replace(p, bpm=int(e.control.value))
+                ),
+            )
+        )
+        events = score(replace(p, muted=(), solo="", gains=(), lift=False))
+        for name in dict.fromkeys(n.track for n in events):
+            controls.append(
+                ft.Row(
+                    controls=[
+                        ft.Text(name.title(), expand=True),
+                        ft.TextButton(
+                            content="Unmute" if name in p.muted else "Mute",
+                            on_click=lambda e, n=name: self.change(
+                                revise(("unmute " if n in p.muted else "mute ") + n, p)
+                            ),
+                        ),
+                        ft.TextButton(
+                            content="All" if p.solo == name else "Solo",
+                            on_click=lambda e, n=name: self.change(
+                                revise(("unsolo " if p.solo == n else "solo ") + n, p)
+                            ),
+                        ),
+                    ]
+                )
+            )
+        import os
+
+        if os.getenv("LIA_WAV_ONLY") != "1":
+            controls.append(
+                ft.Dropdown(
+                    label="Output",
+                    options=options(["wav", "mp4"]),
+                    value=p.output,
+                    on_select=lambda e: self.change(replace(p, output=e.control.value)),
+                )
+            )
+
+    def export(self, event):
+        if self.pending or self.app._busy or self.chat != self.app.conversation_id:
+            return
+        self.pending = True
+        self.app._busy = True
+        self.generation += 1
+        self.body.controls = [
+            ft.ProgressBar(),
+            ft.Text("Rendering a new copy…"),
+            ft.TextButton(content="Cancel", on_click=self.close),
+        ]
+        self.page.update()
+
+        def worker():
+            try:
+                image = isinstance(self.p, Picture)
+                kind, key = ("image", "picture") if image else ("music", "song")
+                engine = self.app.engine
+                with engine._respond_lock:
+                    if engine._active_chat != self.chat or self.cancel.is_set():
+                        return
+                    args = dict(snapshot=self.p, cancel=self.cancel)
+                    text, new = (
+                        image_turn("", None, None, **args)
+                        if image
+                        else music_turn("", None, **args)
+                    )
+                    if self.cancel.is_set():
+                        return
+                    if new:
+                        remember(self.ctx, kind, self.ctx.get(key), new)
+                        self.ctx.update(
+                            {key: new, "last_intent": kind, "last_reply": text}
+                        )
+                        engine.memory.add_message(self.chat, "lia", text)
+                self.close()
+                if self.chat == self.app.conversation_id:
+                    self.app._add_bubble("lia", text, time.time())
+            except Exception as exc:
+                if not self.cancel.is_set():
+                    self.close()
+                    self.app._snack(str(exc))
+            finally:
+                self.app._busy = False
+                self.page.update()
+
+        self.page.run_thread(worker)

@@ -1,0 +1,23 @@
+[project]
+name = "lia"
+version = "1.2.0"
+description = "Cofriend with LIA, Prism and Pulse"
+requires-python = ">=3.10"
+dependencies = [
+  "flet==1.1.4",
+  "Pillow>=10.3",
+  "numpy>=1.24",
+  "imageio-ffmpeg>=0.5; sys_platform == 'win32'",
+]
+
+[tool.flet]
+build_number = 6
+build_version = "1.2.0"
+org = "com.expstudio"
+product = "Cofriend"
+description = "LIA 2.0 - NTOC/PI intelligence system (No Training, Only Code)"
+copyright = "Copyright (c) Andrej (Expstudiooficial)"
+
+[tool.flet.app]
+path = "src"
+module = "main"

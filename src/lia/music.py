@@ -636,7 +636,14 @@ def render(song, directory, cancel=None):
         from .prism import draw, library
         from .projects import save
 
+        from .quality import audit
+        import json
+
+        report = audit(audio, song.seconds, RATE, events)
         project = save(song, target)
+        metadata = json.loads(project.read_text(encoding="utf8"))
+        metadata["analysis"] = report
+        project.write_text(json.dumps(metadata, indent=2), encoding="utf8")
         sequence = target.with_suffix(".mid")
         sequence.write_bytes(midi(song, events))
         if not song.backdrop:
@@ -733,7 +740,7 @@ def render(song, directory, cancel=None):
         return target.replace(folder / name)
 
 
-def music_turn(message, previous, *, backdrop=None, snapshot=None):
+def music_turn(message, previous, *, backdrop=None, snapshot=None, cancel=None):
     song = None
     try:
         song = snapshot or parse(message, previous)
@@ -741,7 +748,12 @@ def music_turn(message, previous, *, backdrop=None, snapshot=None):
             return None
         if backdrop is not None:
             song = replace(song, backdrop=backdrop)
-        path = render(song, os.getenv("LIA_MUSIC_DIR") or Path.home() / "Music" / "LIA")
+        if os.getenv("LIA_WAV_ONLY") == "1":
+            song = replace(song, output="wav")
+        folder = os.getenv("LIA_MUSIC_DIR") or Path.home() / "Music" / "LIA"
+        path = render(song, folder, cancel) if cancel else render(song, folder)
+    except InterruptedError:
+        return "Render cancelled.", previous
     except ValueError as exc:
         return str(exc), previous
     except (ImportError, OSError, RuntimeError, subprocess.SubprocessError):
