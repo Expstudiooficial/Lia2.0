@@ -59,8 +59,8 @@ jobs:
             exit 1
           fi
           printf '%s\n' "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-      - name: Boot the Android emulator
-        timeout-minutes: 7
+      - name: Boot, install and verify foreground in one emulator session
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
@@ -75,9 +75,13 @@ jobs:
             fi
           done
           log="$RUNNER_TEMP/emulator.log"
-          "$emulator" -avd cofriend -no-window -no-audio -no-snapshot -no-boot-anim -gpu software -feature -Vulkan -memory 2048 > "$log" 2>&1 &
+          echo "disk.dataPartition.size=12G" >> "$ANDROID_AVD_HOME/cofriend.avd/config.ini"
+          "$emulator" -avd cofriend -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -feature -Vulkan -memory 4096 -cores 2 -no-metrics > "$log" 2>&1 &
+          emupid=$!
+          trap 'kill "$emupid" 2>/dev/null || true' EXIT
+          booted=false
           for i in $(seq 1 60); do
-            if ! kill -0 "$!" 2>/dev/null; then
+            if ! kill -0 "$emupid" 2>/dev/null; then
               tail -100 "$log"
               message=$(grep -Ei 'fatal|error|panic' "$log" | tail -3 | tr '\n' ' ' || true)
               echo "::error::Android emulator exited during boot. ${message:0:1000}"
@@ -86,17 +90,13 @@ jobs:
             if timeout --kill-after=2s 3s adb shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1 &&
                timeout --kill-after=2s 5s adb shell cmd package path android | grep -q '^package:'; then
               timeout --kill-after=2s 15s adb shell wm dismiss-keyguard || true
-              exit 0
+              booted=true; break
             fi
             sleep 2
           done
-          echo '::error::Android did not finish booting'
-          exit 1
-      - name: Install Cofriend
-        timeout-minutes: 5
-        shell: bash
-        run: |
-          set -euo pipefail
+          test "$booted" = true || { echo "::error::Android did not boot"; exit 1; }
+          adb logcat -c
+          adb logcat > "$RUNNER_TEMP/phone.log" 2>&1 &
           apk=$(find build/native -name '*.apk' -print -quit)
           aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
           if ! timeout --kill-after=5s 45s "$aapt" dump badging "$apk" > "$RUNNER_TEMP/cofriend-badging.txt"; then
@@ -113,43 +113,29 @@ jobs:
             echo '::error::Could not install the Cofriend APK on the booted emulator'
             exit 1
           fi
-          printf 'COFRIEND_PACKAGE=%s\nCOFRIEND_ACTIVITY=%s\n' "$package" "$activity" >> "$GITHUB_ENV"
-      - name: Launch Cofriend and verify its foreground activity
-        timeout-minutes: 6
-        shell: bash
-        run: |
-          set -euo pipefail
-          component="$COFRIEND_PACKAGE/$COFRIEND_ACTIVITY"
-          if ! started=$(timeout --kill-after=2s 30s adb shell am start -n "$component" 2>&1) || grep -qi 'error:' <<< "$started"; then
-            message=$(printf '%s' "$started" | tr '\n' ' ')
-            echo "::error::Could not start Cofriend. ${message:0:1000}"
-            exit 1
-          fi
-          echo "$started"
-          sleep 20
-          focus=''
-          process=''
-          for i in $(seq 1 12); do
-            process=$(timeout --kill-after=2s 10s adb shell pidof "$COFRIEND_PACKAGE" || true)
-            focus=$(timeout --kill-after=2s 15s adb shell dumpsys window | grep 'mCurrentFocus' || true)
-            if [[ -n "$process" && "$focus" == *"$COFRIEND_PACKAGE"* ]]; then
-              printf 'Cofriend pid %s, %s\n' "$process" "$focus"
-              exit 0
-            fi
+          component="$package/$activity"
+          timeout 45 adb shell am start -n "$component"
+          stable=0
+          for i in $(seq 1 36); do
             sleep 4
+            if ! kill -0 "$emupid" 2>/dev/null; then
+              status=0
+              wait "$emupid" || status=$?
+              echo "::error::Emulator exited $status. $(tail -c 700 "$log" | tr '\n' ' ')"
+              break
+            fi
+            pid=$(timeout 8 adb shell pidof "$package" | tr -d '\r' || true)
+            focus=$(timeout 10 adb shell dumpsys window | grep 'mCurrentFocus' || true)
+            if [[ -n "$pid" && "$focus" == *"$package"* ]]; then
+              stable=$((stable+1))
+              if ((stable>=6)); then
+                echo "::notice::Foreground package $package with PID $pid in six consecutive samples."
+                exit 0
+              fi
+            else
+              stable=0
+            fi
           done
-          app_log=$(timeout --kill-after=2s 10s adb logcat -d -t 800 2>/dev/null | grep -F "$COFRIEND_PACKAGE" | tail -4 | tr '\n' ' ' || true)
-          devices=$(timeout --kill-after=2s 5s adb devices | tr '\n' ' ' || true)
-          emulator_log=$(grep -Ei 'fatal|panic|error' "$RUNNER_TEMP/emulator.log" | tail -3 | tr '\n' ' ' || true)
-          echo "::error::Cofriend was not the focused app. PID: ${process:-none}. Focus: ${focus:0:150}. ADB: ${devices:0:150}. App: ${app_log:0:350}. Emulator: ${emulator_log:0:300}"
+          echo "::error::Last PID ${pid:-none} focus ${focus:-none}"
+          awk '/FATAL EXCEPTION|Traceback|Exception|\.py.*Error:|Fatal signal|Out of memory|am_crash|emulator: ERROR|Python error/{print}' "$RUNNER_TEMP/phone.log" | tail -10 | cut -c1-300 | while read -r line;do echo "::warning::$line";done
           exit 1
-      - name: Collect Android diagnostics
-        if: always()
-        timeout-minutes: 1
-        shell: bash
-        run: |
-          if test -f "$RUNNER_TEMP/emulator.log"; then
-            tail -100 "$RUNNER_TEMP/emulator.log"
-            timeout --kill-after=2s 10s adb logcat -d -t 200 || true
-            timeout --kill-after=2s 10s adb emu kill || true
-          fi
