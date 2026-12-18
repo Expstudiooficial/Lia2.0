@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "engine": "pulse",
+  "settings": {
+    "style": "house",
+    "seconds": 300,
+    "bpm": 123,
+    "seed": 3,
+    "drums": true,
+    "dark": true,
+    "parts": [],
+    "key": "g",
+    "backdrop": {
+      "scene": "canvas",
+      "palette": "night",
+      "shape": "square",
+      "seed": 37,
+      "weather": "clear",
+      "view": "auto",
+      "pose": "idle",
+      "layers": [
+        {
+          "name": "lighthouse",
+          "x": 0.5,
+          "y": 0.54,
+          "size": 0.49,
+          "color": "",
+          "angle": 0,
+          "material": "matte",
+          "mask": ""
+        }
+      ],
+      "recipe": "architecture/lighthouse/harbor-river",
+      "resolution": [],
+      "color": "",
+      "material": "matte",
+      "pixel": false
+    },
+    "output": "wav",
+    "singer": "",
+    "syllables": [],
+    "theme": "",
+    "form": [],
+    "muted": [],
+    "solo": "",
+    "swaps": [],
+    "versions": [],
+    "notes": [],
+    "kit": 0,
+    "lift": false,
+    "outro": 0,
+    "delay": 50,
+    "reverb": 50,
+    "compression": 50,
+    "treble": 50
+  }
+}

@@ -2894,11 +2894,21 @@ class LiaEngine:
             previous_song = self._context.get("song")
             previous_image = self._context.get("picture")
             request = message.lower().strip(" .!?")
-            if request in {"what did we make", "show my settings", "what settings did you use",
+            from .projects import history, remember
+            undo=re.fullmatch(r"(undo|redo)(?: (?:the )?(?:last )?(?:change|edit))?",request)
+            from .quantities import reason as count_reason
+            counts=count_reason(request,self._context)
+            if counts:
+                kind,tool,text="quantities","count graph",counts
+            elif undo and active in ("image","music"):
+                text=history(self._context,active,undo[1])
+                kind,tool="creative_recall","LIA"
+            elif request in {"what did we make", "show my settings", "what settings did you use",
                            "what did we create", "show my creative settings"}:
                 summary = []
                 if previous_image:
                     pic = previous_image
+                    if pic.layers:summary.append("Layers · "+", ".join((a.color+" "+a.name).strip() for a in pic.layers))
                     summary.append(f"Prism · {pic.scene}, {pic.palette}, {pic.weather}, {pic.shape}, seed {pic.seed}")
                 if previous_song:
                     song = previous_song
@@ -2907,6 +2917,8 @@ class LiaEngine:
                     summary.append(f"Pulse · {song.style}, {song.seconds}s, {song.bpm} BPM, {key} "
                                    f"{'minor' if song.dark else 'major'}, {layers}, "
                                    f"{'drums' if song.drums else 'no drums'}, {song.output}, seed {song.seed}")
+                    if song.swaps:summary.append("Instruments · "+", ".join(f"{a} → {b}" for a,b in song.swaps))
+                    if song.muted or song.solo:summary.append(f"Muted {song.muted}, solo {song.solo or 'off'}")
                     if song.singer:
                         summary.append(f"Singer: {song.singer.capitalize()}")
                     cover = cover_for(song)
@@ -2955,6 +2967,8 @@ class LiaEngine:
                         text, self._context["song"] = music
                         kind, tool = "music", "Pulse"
             if kind:
+                if kind=="music":remember(self._context,kind,previous_song,self._context.get("song"))
+                if kind=="image":remember(self._context,kind,previous_image,self._context.get("picture"))
                 self._context.update(last_intent=active if kind=="creative_recall" else kind, dialogue=None,
                                      last_reply=text, last_user_text=message, last_uncertain=False)
                 mid = None

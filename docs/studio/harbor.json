@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "engine": "prism",
+  "settings": {
+    "scene": "canvas",
+    "palette": "night",
+    "shape": "square",
+    "seed": 37,
+    "weather": "clear",
+    "view": "auto",
+    "pose": "idle",
+    "layers": [
+      {
+        "name": "lighthouse",
+        "x": 0.5,
+        "y": 0.54,
+        "size": 0.49,
+        "color": "",
+        "angle": 0,
+        "material": "matte",
+        "mask": ""
+      }
+    ],
+    "recipe": "architecture/lighthouse/harbor-river",
+    "resolution": [],
+    "color": "",
+    "material": "matte",
+    "pixel": false
+  }
+}

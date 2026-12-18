@@ -1,0 +1,8 @@
+Linux-6.18.64-x86_64-with-glibc2.41 3.12.14 13.0.0 2.3.5
+distinct grayscale previews 1600 seconds 4.651359040999978
+harbor seconds 0.5377249079999729
+lofi seconds 4.069026539999982
+score events 195 reload True
+house seconds 6.423085410999988
+score events 3959 reload True
+frames 13230000 peak 22000 minimum RMS over one second 2367.171

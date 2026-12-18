@@ -4,14 +4,41 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The larger Cofriend app library and the Windows and Android interface are separate distributions.
 
-[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.16) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.17) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+
+## Creative Studio preview
+
+[See the project guide, sample files, benchmark and known limits](docs/studio/README.md).
+
+With Pillow, NumPy and FFmpeg installed, send these messages one at a time in the same chat.
+
+```text
+/image template character/fox/crown square night seed 7
+make the fox orange
+undo
+/image red robot left of a blue building in forest night 1280x720 seed 45
+make the robot blue without changing anything else
+make a soundtrack for it
+keep the melody but replace the drums
+export it as wav
+```
+
+Prism offers 1,600 procedural compositions made from 95 reusable subjects.
+Try `/image templates lighthouse` to browse. Pulse exports a MIDI score
+alongside its audio or video. Both engines save editable JSON projects.
+These tools require the updated Python engine. Older app downloads have their own release cycle.
+
+For a text-only example, tell LIA “Mira has 18 marbles”, then “Jo has 4 fewer
+marbles than Mira”. Ask “How many marbles do Mira and Jo have together?”
+and follow up with “Why?” to see the arithmetic.
+
 
 ## Start talking to LIA
 
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a16-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a17-py3-none-any.whl
 python -m lia
 ```
 
@@ -106,7 +133,7 @@ To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy and P
 
 ## Prism image composer
 
-From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a16-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a17-py3-none-any.whl[images,music]"`. Cofriend 1.1.1 predates both creative tools.
 
 Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
 
@@ -129,7 +156,7 @@ The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’
 For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a16-py3-none-any.whl[images,music]"
+python -m pip install "lia_pi-2.0.0a17-py3-none-any.whl[images,music]"
 python -m lia
 ```
 
