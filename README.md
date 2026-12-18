@@ -11,6 +11,12 @@ For Sculta modeling see the [native setup](docs/studio/README.md#alpha-21-and-sc
 
 ## Creative Studio
 
+| [Prism · 2K underwater print](docs/studio/samples/jellyfish-2K.png) | [Sculta · editable orrery](docs/studio/samples/orrery-Sculta.glb) |
+| --- | --- |
+| ![Blue jellyfish in deep water](docs/studio/samples/jellyfish-2K.png) | <img width="260" alt="Brass and teal orrery" src="docs/studio/samples/orrery-Sculta.png"> |
+
+Listen to [folk](docs/studio/samples/folk.mp3), [jazz](docs/studio/samples/jazz.mp3), [arcade](docs/studio/samples/arcade.mp3) and [classical](docs/studio/samples/classical.mp3) arrangements. All four use seed 91, G major and 18 seconds. Recreate one with `/music folk g major seed 91 18s wav`.
+
 Try the [animated Flight project](docs/studio/flight.json), [MIDI and photo editors](docs/studio/README.md) or [build Cofriend from source](docs/COFRIEND-RELEASES.md).
 
 [See the project guide, sample files, benchmark and known limits](docs/studio/README.md).
@@ -168,7 +174,7 @@ python -m lia
 Alternatively, install from this checkout with `python -m pip install -e ".[music]"` on desktop.
 Pulse uses NumPy for synthesis and FFmpeg for local MP4 export. A system FFmpeg
 with libx264 and AAC takes priority over the imageio-ffmpeg binary.
-Cofriend 1.2 on Android uses WAV.
+Cofriend 1.3 on Android uses WAV.
 
 In a LIA chat, try these messages in order.
 
@@ -187,7 +193,7 @@ Durations accept seconds, minutes or a clock value such as `2:30`. A five-minute
 render can take a while. Pulse changes the harmony, dynamics and instrumentation
 across sections and varies timing and tuning within each phrase.
 
-Choose synthwave, lofi, ambient, house or trap. Use 1–300 whole seconds,
+Choose synthwave, lofi, ambient, house, trap, jazz, folk, classical or arcade. Use 1–300 whole seconds,
 60–180 BPM, an optional 32-bit unsigned seed and happy or dark harmony.
 Remix reuses the previous composition settings in the same conversation.
 Variation chooses a new seed. Use /music remix to return after changing topics.
@@ -199,10 +205,10 @@ Pulse renders all audio and a spectrum animation locally. Files remain in
 
 ## Cofriend app downloads
 
-- [Cofriend 1.2.0 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.2.0-windows) — download and extract the ZIP, then open Cofriend.
-- [Cofriend 1.2.0 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.2.0-android) — download and open the APK.
+- [Cofriend 1.3.0 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.3.0-windows) — download and extract the ZIP, then open Cofriend.
+- [Cofriend 1.3.0 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.3.0-android) — download and open the APK.
 
-The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The APK passed signature and archive checks. Export your chats before upgrading. Android may reject an in-place update when the signing key changes. Both releases include SHA-256 files and use the [full native source snapshot](https://github.com/Expstudiooficial/Lia2.0/tree/cofriend-v1.2.0-windows/cofriend). Later desktop CLI additions are in the Alpha 18 wheel.
+The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The APK passed signature, archive and [emulator launch checks](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50359408061). Export your chats before upgrading. Android may reject an in-place update when the signing key changes. Both releases include SHA-256 files and use the [full native source snapshot](https://github.com/Expstudiooficial/Lia2.0/tree/cofriend-v1.3.0-windows/cofriend).
 
 
 ## Work with the source

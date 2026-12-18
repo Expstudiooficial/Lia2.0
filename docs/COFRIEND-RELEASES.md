@@ -7,12 +7,13 @@ The public repository contains both the small engine distribution and the comple
 ## Build locally
 
 1. Run `python cofriend/stage.py` from the checkout. This assembles build/native and verifies each of 352 compressed JSONL packs before writing it. Allow 1 GB for expanded data, plus space for the build tools.
-2. Install the Flet CLI matching cofriend/pyproject.toml and the platform toolchain. In build/native run `flet build windows` on Windows or `flet build apk` with the Android toolchain.
-3. For a small UI test, stage the source, install Flet and the creative extras, set PYTHONPATH to build/native/src and run `python -m unittest discover -s cofriend`.
+2. For the embedded modeler install stable Rust and clone [Sculta](https://github.com/wrong-nebula/sculta) into `sculta-source` at commit `72f85d57e766fcaab7cf7d23e638c77cd653566a`. Run `python cofriend/build_sculta.py windows` on x64 Windows or `python cofriend/build_sculta.py android` on x64 Linux with ANDROID_NDK_HOME set. This copies native libraries and the corresponding source archive into the staged app.
+3. Install the Flet CLI matching cofriend/pyproject.toml and the platform toolchain. In build/native run `flet build windows` on Windows or `flet build apk` with the Android toolchain.
+4. For a small UI test, stage the source, install Flet and the creative extras, set PYTHONPATH to build/native/src and run `python -m unittest discover -s cofriend`.
 
 ## Build and publish on GitHub
 
-A maintainer can dispatch **Build Cofriend 1.2.0** on main. Choose both or one platform. Standard Windows and Ubuntu runners package the app. The workflow launches the Windows executable, checks responsiveness and packages its complete directory. For Android it validates ZIP integrity, manifest presence and APK signature. Successful packages get separate releases and SHA-256 files. Existing releases are never overwritten. Bump version names, tags and build numbers before shipping a new version.
+A maintainer can dispatch **Build Cofriend 1.3.0** on main. Choose both or one platform. Standard Windows and Ubuntu runners package the app. The workflow launches the Windows executable, checks responsiveness and packages its complete directory. For Android it validates ZIP integrity, manifest presence and APK signature. Successful packages get separate releases and SHA-256 files. Existing releases are never overwritten. Bump version names, tags and build numbers before shipping a new version.
 
 For an Android startup check dispatch **Verify public Cofriend APK** with the numeric build run ID. It installs the matching artifact on a clean emulator and checks the foreground activity. This is separate from APK integrity and does not exercise every feature.
 
@@ -30,3 +31,12 @@ To recover an interrupted upload while the build artifacts are retained, run **P
 | --- | --- |
 | Windows ZIP | `ae4f8cdd14b48cd09c11a8e793b0efd278962f048dcc124a206106d77a02c4a2` |
 | Android APK | `f4b3d8b4eec55b07b615fd5ad17a21f604111a0c72a1bce03d14eb67201e3a89` |
+
+## Cofriend 1.3.0
+
+[Build 50356362301](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50356362301) packaged the x64 Windows DLL and the ARM64, ARMv7 and x86-64 Android libraries from the pinned Sculta source. Both downloaded archives matched their published SHA-256 files. [Android launch check](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50359408061).
+
+| Download | SHA-256 |
+| --- | --- |
+| [Windows ZIP](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.3.0-windows) | `dc3b8d4a18494c4a2b076fc4120d972b39726f0775a20d32444e5f0c14c873df` |
+| [Android APK](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.3.0-android) | `05b7ab2dae3d0f7529bea592f7e02765dde77d7cdc86493535353904979f5cce` |
