@@ -24,7 +24,7 @@ ARCHIVE = (
     "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.19.3/skimage/data/"
 )
 HELP = (
-    "Try /image pagoda sunset or /image 3d gold metal knot, bloom or coil. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
+    "Try /image pagoda sunset 2k or /image 3d gold metal knot, bloom or coil. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
     "city, ocean, desert, galaxy and rocket. Use /image web galaxy for a verified "
     "archive download, /image remix night or /image variation to revise a scene."
 )
@@ -93,7 +93,7 @@ def cover_for(song):
     )
     catalog = library()
     rng = random.Random(song.seed)
-    subjects = [*FIGURES, "pagoda", *catalog["scenes"]]
+    subjects = [*FIGURES, "pagoda", "jellyfish", *catalog["scenes"]]
     scene = next(
         (
             name
@@ -179,12 +179,19 @@ def plan(q, catalog, last, song):
         return None
     if not (command or natural or edit or weather_edit or figure_edit or cover):
         return None
-    if cover or q == "/image cover":
+    if cover or q in ("/image cover", "/image cover 2k", "/image cover qhd"):
         if not song:
             raise ValueError(
                 "Make a song in this chat first, then ask for /image cover."
             )
-        return replace(cover_for(song), shape="square", resolution=()), False
+        return (
+            replace(
+                cover_for(song),
+                shape="square",
+                resolution=(2048, 2048) if q.endswith(("2k", "qhd")) else (),
+            ),
+            False,
+        )
     if command:
         q = q[command.end() :]
     elif natural:
@@ -230,6 +237,8 @@ def plan(q, catalog, last, song):
         )
     if words & {"pagoda", "sakura"}:
         scene = "pagoda"
+    if "jellyfish" in words:
+        scene = "jellyfish"
     if "web" in words and scene not in catalog["photos"]:
         raise ValueError(HELP)
     palette = next((k for k in catalog["palettes"] if k in words), base.palette)
@@ -291,6 +300,10 @@ def plan(q, catalog, last, song):
                 (k for k in ("metal", "glossy", "matte") if k in words), base.material
             ),
         )
+    if scene == "jellyfish":
+        if weather != "clear":
+            raise ValueError("Choose clear for underwater scenes.")
+        spec = replace(spec, scene=scene, layers=())
     if scene == "pagoda":
         spec = replace(spec, scene=scene, layers=())
         if weather == "aurora":
@@ -337,12 +350,12 @@ def draw(spec, catalog, online=False):
         from .optics import trace
 
         return trace(spec, catalog["palettes"][spec.palette], dimensions(spec))
-    if spec.layers or spec.resolution or spec.scene == "canvas":
+    if spec.layers or spec.scene == "canvas":
         return composite(spec, catalog, draw, online)
     rng = random.Random(spec.seed)
-    w, h = {"wide": (1600, 900), "square": (1200, 1200), "portrait": (900, 1600)}[
-        spec.shape
-    ]
+    from .scene_edit import dimensions
+
+    w, h = dimensions(spec)
     top, sky, light, mid, ink = map(
         ImageColor.getrgb, catalog["palettes"][spec.palette]
     )
@@ -350,6 +363,10 @@ def draw(spec, catalog, online=False):
         from .sculpt import preview
 
         return preview(spec, catalog["palettes"][spec.palette], (w, h))
+    if spec.scene == "jellyfish":
+        from .medusa import paint
+
+        return paint(spec, catalog["palettes"][spec.palette], (w, h))
     if spec.scene == "pagoda":
         from .inklake import paint
 
@@ -534,6 +551,7 @@ def library():
 
 def soundtrack(spec):
     style = {
+        "jellyfish": "ambient",
         "bloom": "classical",
         "coil": "arcade",
         "knot": "jazz",
@@ -626,7 +644,7 @@ def image_turn(text, last, song, *, snapshot=None, cancel=None):
             except OSError:
                 credit = "The PNG was saved, but writing the 3D model failed."
         return (
-            f"Prism · {spec.recipe or spec.scene} · {spec.palette} · {spec.shape} · {spec.weather} · seed {spec.seed}\n\n"
+            f"Prism · {spec.recipe or spec.scene} · {spec.palette} · {spec.shape} · {im.width}×{im.height} · {spec.weather} · seed {spec.seed}\n\n"
             f"[Open PNG]({path.as_uri()})\n\n{path}\n\n[Project]({project_path.as_uri()}){(' · '+credit) if credit else ''}"
         ), spec
     except ImportError:

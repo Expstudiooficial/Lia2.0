@@ -161,8 +161,14 @@ song, switch to jazz and make it 8 bpm faster then add guitar
 /image 3d gold metal knot night seed 3
 ```
 
-Studio has six new quick starts. Pulse adds triplet fingerpicking (folk), swung piano and walking bass (jazz), broken piano chords and strings (classical), and chip oscillators (arcade). Existing genres use different backing patterns and chord families. Re-rendering older projects can sound different. Keep a copy of the original audio for exact playback. The edit planner accepts up to eight supported steps, renders once and keeps one undo entry. A style switch selects the new default tempo and percussion. Use an explicit song or image prefix after switching topics.
+Studio has seven new quick starts. Pulse adds triplet fingerpicking (folk), swung piano and walking bass (jazz), broken piano chords and strings (classical), and chip oscillators (arcade). Existing genres use different backing patterns and chord families. Re-rendering older projects can sound different. Keep a copy of the original audio for exact playback. The edit planner accepts up to eight supported steps, renders once and keeps one undo entry. A style switch selects the new default tempo and percussion. Use an explicit song or image prefix after switching topics.
 
 Prism adds lake prints with seeded trees, layered ridges and reflected light. Its knot, bloom and coil sculptures use continuous swept meshes with 15,360 vertices and 30,720 triangles each. Try `/image 3d teal bloom neon seed 5` or `/image 3d silver coil emerald seed 9`. The built-in CPU preview approximates the sweep using rounded segments. GLB export works offline. A local Blender installation on PATH enables .blend conversion and optional Cycles rendering.
 
 Windows packaging builds the MIT-licensed [blender-mcp-rs CLI](https://github.com/zachshallbetter/blender-mcp-rs/tree/4f5f2af6713effd2bbabebc218bd4f4f60c5b929) from pinned source and tests its offline audit on a generated mesh. Python users can put blender-mcp on PATH for the same counts. LIA invokes only the audit command on its own GLB. No server, listener or Blender add-on is enabled. Android uses the internal preview and GLB export.
+
+### Alpha 20
+
+Try `/image jellyfish night seed 3` for a layered underwater print. Pulse selects an ensemble from mood cues such as campfire, study, cinematic and dreamy when a genre is absent. A generic request such as “make a song” varies the genre by seed. An explicit genre takes priority. Ask “which instruments did you use?” to read the score, or “what changed in the song?” to compare it to its previous snapshot.
+
+For 2K, use `/image jellyfish night wide 2k seed 3`, `/image pagoda portrait 2k seed 42` or `/image 3d gold metal knot square 2k seed 3`. Studio also has a 2K button. Wide uses 2560 × 1440, portrait 1440 × 2560, and square 2048 × 2048. Say “render it in 2K” or “make it standard” to switch. Standard is the default for lower memory use. Procedural scenes render at the requested dimensions. Embedded archival photos retain their original source detail. Video resolution is independent.

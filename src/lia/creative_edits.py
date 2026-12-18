@@ -60,6 +60,9 @@ def sequence(q, ctx):
             else:
                 if step in (
                     *library()["palettes"],
+                    "2k",
+                    "qhd",
+                    "standard",
                     "square",
                     "wide",
                     "portrait",
@@ -70,7 +73,7 @@ def sequence(q, ctx):
                 ):
                     step = "make it " + step
                 if not re.match(
-                    r"^(make it|change|move|recolor|rotate|add|remove|turn|set|extend|shrink|enlarge) ",
+                    r"^(render|export|make it|change|move|recolor|rotate|add|remove|turn|set|extend|shrink|enlarge) ",
                     step,
                 ):
                     return

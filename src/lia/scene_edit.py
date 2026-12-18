@@ -6,6 +6,7 @@ import re
 from .atlas import Layer, COLORS, SUBJECTS, recipes, layout, stage, paint
 from .figures import FIGURES
 from .sculpt import SCULPTS
+
 FIGURES = FIGURES + SCULPTS
 
 NAMES = "|".join(sorted(SUBJECTS, key=len, reverse=True))
@@ -18,6 +19,10 @@ POSITIONS = {
     "below": (0.5, 0.77),
 }
 BACK = "mountains|city|forest|ocean|desert"
+
+
+QHD = {"wide": (2560, 1440), "portrait": (1440, 2560), "square": (2048, 2048)}
+MAX_PIXELS = 2048**2
 
 
 def dimensions(p):
@@ -35,6 +40,14 @@ def edit(q, last, catalog):
     q = re.sub(r"^/image (?:edit |remix )?", "", q).removesuffix(
         " without changing anything else"
     )
+    size_request = re.fullmatch(
+        r"(?:(?:make|render|export|save|change|set|upgrade)(?: it| the image| the resolution)?(?: in| at| to| as)? )?(2k|qhd|standard)(?: resolution)?",
+        q,
+    )
+    if size_request:
+        return replace(
+            last, resolution=() if size_request[1] == "standard" else QHD[last.shape]
+        )
     m = re.fullmatch(
         r"(?:change|set) (?:the )?lighting to (" + "|".join(catalog["palettes"]) + ")",
         q,
@@ -139,12 +152,18 @@ def interpret(q, base, catalog):
     resolution = re.search(r"\b(\d{2,5})x(\d{2,5})\b", q)
     if resolution:
         size = tuple(map(int, resolution.groups()))
-        if min(size) < 64 or max(size) > 2560 or size[0] * size[1] > 4000000:
-            raise ValueError("Choose 64–2560 pixels per side, up to 4 MP.")
+        if min(size) < 64 or max(size) > 2560 or size[0] * size[1] > MAX_PIXELS:
+            raise ValueError("Choose 64–2560 pixels per side, up to 4,194,304 pixels.")
         base = replace(base, resolution=size)
     for ratio, shape in (("16:9", "wide"), ("1:1", "square"), ("9:16", "portrait")):
         if ratio in q:
             base = replace(base, shape=shape, resolution=())
+    if re.search(r"\b(?:2k|qhd)\b", q):
+        if resolution:
+            raise ValueError("Choose either 2K or explicit pixel dimensions.")
+        base = replace(base, resolution=QHD[base.shape])
+    elif not resolution and base.resolution in QHD.values():
+        base = replace(base, resolution=QHD[base.shape])
     if not key and ("remix" in q or "variation" in q):
         return base
     background = re.search(r"\b(" + BACK + r")\b", clean)
@@ -219,9 +238,7 @@ def composite(p, catalog, draw, online):
                 size, Image.Resampling.LANCZOS
             )
     else:
-        im = draw(replace(p, layers=(), resolution=()), catalog, online).resize(
-            size, Image.Resampling.LANCZOS
-        )
+        im = draw(replace(p, layers=()), catalog, online)
         if p.layers and p.scene not in FIGURES:
             im = im.filter(ImageFilter.GaussianBlur(2))
     if p.scene == "canvas" and not p.pixel:

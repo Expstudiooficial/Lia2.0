@@ -69,7 +69,10 @@ def preview(spec, palette, size):
         x, y, z = a * [scale, -scale, scale] + [w / 2, h / 2, 0]
         dx, dy, dz = (b - a) * [scale, -scale, scale]
         pad = math.ceil(r * scale + max(abs(dx), abs(dy)) + 1)
-        region = np.s_[int(y) - pad : int(y) + pad + 1, int(x) - pad : int(x) + pad + 1]
+        region = np.s_[
+            max(0, int(y) - pad) : min(h, int(y) + pad + 1),
+            max(0, int(x) - pad) : min(w, int(x) + pad + 1),
+        ]
         Y, X = np.ogrid[region]
         X, Y = X - x, Y - y
         d = dx * dx + dy * dy

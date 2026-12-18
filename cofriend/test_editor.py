@@ -47,8 +47,24 @@ class EditorTests(unittest.TestCase):
         )[0]
         self.engine._context.update(picture=pic, last_intent="image")
         editor = Editor(self.app)
-        editor.body.controls[5].controls[0].on_click(None)
+        next(
+            button
+            for row in editor.body.controls
+            for button in getattr(row, "controls", [])
+            if getattr(button, "tooltip", None) == "red"
+        ).on_click(None)
         self.assertEqual(editor.p.layers[0].color, "red")
+        editor.history(True)
+        self.assertEqual(editor.p, pic)
+        next(
+            button
+            for row in editor.body.controls
+            for button in getattr(row, "controls", [])
+            if str(getattr(button, "content", "")).startswith("2K ")
+        ).on_click(None)
+        self.assertEqual(
+            editor.p.resolution, (2048, 2048) if pic.shape == "square" else (2560, 1440)
+        )
         editor.history(True)
         self.assertEqual(editor.p, pic)
         editor.history(False)
@@ -68,7 +84,12 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(ranges[-1][-1], 18)
         self.assertEqual(ranges[0][1], 0)
         self.assertEqual([x[0] for x in ranges], ["intro", "verse", "chorus"])
-        editor.body.controls[5].controls[1].on_click(None)
+        next(
+            button
+            for row in editor.body.controls
+            for button in getattr(row, "controls", [])
+            if getattr(button, "content", None) == "Mute"
+        ).on_click(None)
         self.assertTrue(editor.p.muted)
         editor.cancel.set()
         editor.export(None)

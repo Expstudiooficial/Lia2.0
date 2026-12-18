@@ -10,7 +10,7 @@ from .prism import Picture, draw, library, image_turn
 from .music import score, music_turn
 from .score import section, revise
 from .projects import remember
-from .scene_edit import dimensions
+from .scene_edit import dimensions, QHD
 
 
 def timeline(song):
@@ -126,12 +126,25 @@ class Editor:
                 )
             )
         controls.append(ft.Row(wrap=True, controls=buttons))
-        controls.append(ft.Row(wrap=True, controls=[
-            ft.OutlinedButton(content=name, on_click=lambda e, q=prompt: self.command(q))
-            for name,prompt in (("Lake print","/image pagoda sunset"),("Sculpture","/image 3d gold metal knot night"),
-                ("Swing","/music jazz 16s wav"),("Fingerstyle","/music folk g major 16s wav"),
-                ("Chiptune","/music arcade 16s wav"),("Chamber","/music classical 16s wav"))
-        ]))
+        controls.append(
+            ft.Row(
+                wrap=True,
+                controls=[
+                    ft.OutlinedButton(
+                        content=name, on_click=lambda e, q=prompt: self.command(q)
+                    )
+                    for name, prompt in (
+                        ("Lake print", "/image pagoda sunset"),
+                        ("Jellyfish", "/image jellyfish night"),
+                        ("Sculpture", "/image 3d gold metal knot night"),
+                        ("Swing", "/music jazz 16s wav"),
+                        ("Fingerstyle", "/music folk g major 16s wav"),
+                        ("Chiptune", "/music arcade 16s wav"),
+                        ("Chamber", "/music classical 16s wav"),
+                    )
+                ],
+            )
+        )
         if self.p is None:
             controls.append(
                 ft.Text(
@@ -193,6 +206,26 @@ class Editor:
                 value=p.palette,
                 options=options(library()["palettes"]),
                 on_select=lambda e: self.change(replace(p, palette=e.control.value)),
+            )
+        )
+        size = QHD[p.shape]
+        w, h = dimensions(p)
+        controls.append(
+            ft.Row(
+                wrap=True,
+                controls=[
+                    ft.Text(f"Output   {w} × {h}"),
+                    ft.OutlinedButton(
+                        content="Standard",
+                        disabled=not p.resolution,
+                        on_click=lambda e: self.change(replace(p, resolution=())),
+                    ),
+                    ft.OutlinedButton(
+                        content=f"2K   {size[0]} × {size[1]}",
+                        disabled=p.resolution == size,
+                        on_click=lambda e: self.change(replace(p, resolution=size)),
+                    ),
+                ],
             )
         )
         if not p.layers:

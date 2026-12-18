@@ -2899,8 +2899,12 @@ class LiaEngine:
             from .quantities import reason as count_reason
             counts=count_reason(request,self._context)
             from .creative_edits import sequence
-            chain = sequence(request,self._context) if not counts else None
-            if chain:
+            from .studio_recall import inspect as inspect_studio, instruments
+            recalled = inspect_studio(request,self._context) if not counts else None
+            chain = sequence(request,self._context) if not counts and not recalled else None
+            if recalled:
+                kind, tool, text = "creative_recall", "LIA", recalled
+            elif chain:
                 kind, snapshot, text = chain
                 tool = "Prism" if kind=="image" else "Pulse"
                 if snapshot is None:
@@ -2923,7 +2927,7 @@ class LiaEngine:
                     summary.append(f"Prism · {pic.scene}, {pic.palette}, {pic.weather}, {pic.shape}, seed {pic.seed}")
                 if previous_song:
                     song = previous_song
-                    layers = ", ".join(song.parts) or "synth"
+                    layers = instruments(song)
                     key = song.key.capitalize() or "seeded key"
                     summary.append(f"Pulse · {song.style}, {song.seconds}s, {song.bpm} BPM, {key} "
                                    f"{'minor' if song.dark else 'major'}, {layers}, "

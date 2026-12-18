@@ -3,6 +3,7 @@
 import json
 from dataclasses import asdict
 from pathlib import Path
+from .scene_edit import MAX_PIXELS
 from .atlas import Layer, COLORS, SUBJECTS, recipes
 
 
@@ -31,7 +32,8 @@ def picture(data):
         or (p.traced and p.scene not in FIGURES)
         or not isinstance(p.title, str)
         or len(p.title) > 60
-        or p.scene not in (*library()["scenes"], *FIGURES, "pagoda", "canvas")
+        or p.scene
+        not in (*library()["scenes"], *FIGURES, "pagoda", "jellyfish", "canvas")
         or p.palette not in library()["palettes"]
         or p.shape not in ("square", "portrait", "wide")
         or p.recipe
@@ -51,7 +53,7 @@ def picture(data):
         if not (
             type(w) == type(h) == int
             and 64 <= min(w, h) <= max(w, h) <= 2560
-            and w * h <= 4000000
+            and w * h <= MAX_PIXELS
         ):
             raise ValueError
     for a in p.layers:

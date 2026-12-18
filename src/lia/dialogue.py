@@ -179,6 +179,8 @@ def plan_turn(message, context):
     if len(message) > 500 or '\n' in message:
         return None
     q = normalize(message).strip(" .!?")
+    if re.fullmatch(r"(?:he+y+|hi+|hello+|yo+|hiya)[ ,]+(?:there|again|buddy|friend|mate|bro|lia again|there lia|there buddy)[ !,.?👋🙂😎]*",q):
+        return "Hey! What's on your mind?", "greeting", "en", None
     from .contexts import locations, situation
     from .pipelines import pipeline_turn
     from .explanations import explain_turn

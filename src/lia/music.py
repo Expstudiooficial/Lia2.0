@@ -242,7 +242,31 @@ def parse(text, last=None):
     if edit and not last:
         raise ValueError("Create a track in this chat first. " + HELP)
     base = last if edit else Song("synthwave", 20, 108, secrets.randbits(32))
-    style = next((s for s in TEMPO if re.search(rf"\b{s}\b", q)), base.style)
+    style = next((s for s in TEMPO if re.search(rf"\b{s}\b", q)), None)
+    if not style and not edit:
+        # Use the brief before "about" to avoid confusing subject with style.
+        brief = q.partition(" about ")[0]
+        cues = {
+            "folk": "campfire|unplugged|acoustic",
+            "jazz": "lounge|smoky|cocktail",
+            "classical": "cinematic|chamber|symphony|waltzing strings",
+            "ambient": "dreamy|meditation|sleep|relaxing",
+            "arcade": "retro game|pixel|video game",
+            "house": "dance|club|workout",
+            "lofi": "study|chill|cozy",
+        }
+        style = next(
+            (k for k, v in cues.items() if re.search(rf"\b(?:{v})\b", brief)), None
+        )
+        if not style and re.fullmatch(
+            r"(?:me |a |an |little |short |cool |good |new |random |surprise |song|music|track|beat|instrumental|make |compose |create |generate |produce |wav|mp4|seed \d+|\d+s| )+",
+            q,
+        ):
+            seed_match = re.search(r"\bseed (\d+)\b", q)
+            style = random.Random(
+                int(seed_match[1]) if seed_match else base.seed
+            ).choice(tuple(TEMPO))
+    style = style or base.style
 
     def number(pattern, default):
         match = re.search(pattern, q)
@@ -896,9 +920,11 @@ def music_turn(message, previous, *, backdrop=None, snapshot=None, cancel=None):
     link = f" · [Cover PNG]({thumbnail.as_uri()})" if thumbnail.exists() else ""
     if path.with_suffix(".mid").exists():
         link += f" · [MIDI]({path.with_suffix('.mid').as_uri()}) · [Project]({path.with_suffix('.json').as_uri()})"
+    from .studio_recall import instruments
+
     vocals = f" · Singer {song.singer.capitalize()}" if song.singer else ""
     return (
         f"Pulse · {song.style} · {song.seconds}s · {song.bpm} BPM{tonality}{vocals} · seed {song.seed}\n"
-        f"Layers: {', '.join(song.parts) or 'synth'} · {'drums' if song.drums else 'no drums'}\n\n"
+        f"Layers: {instruments(song)} · {'drums' if song.drums else 'no drums'}\n\n"
         f"[Open {song.output.upper()}]({path.as_uri()}){link}\n\n{path}\n\nTry /music remix faster or /music variation."
     ), song

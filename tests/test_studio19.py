@@ -72,3 +72,57 @@ class Studio19(unittest.TestCase):
             doc = json.loads(blob[20 : 20 + struct.unpack_from("<I", blob, 12)[0]])
             self.assertEqual(doc["accessors"][2]["count"], 30720 * 3)
             self.assertEqual(preview(p, palette, (240, 240)).size, (240, 240))
+
+    def test_instrument_reports(self):
+        from lia.studio_recall import inspect
+
+        s = parse("/music folk seed 4")
+        c = {"song": s, "last_intent": "music"}
+        self.assertIn("guitar", inspect("which instruments did you use", c))
+        c.update(song=parse("make it faster", s), music_undo=[s])
+        self.assertIn("86 → 98", inspect("what changed", c))
+        self.assertEqual(parse("make me a dreamy song").style, "ambient")
+        self.assertEqual(parse("/music cozy jazz").style, "jazz")
+
+    def test_underwater(self):
+        from lia.projects import picture
+        from dataclasses import asdict
+
+        p = plan("/image jellyfish night seed 3", library(), None, None)[0]
+        self.assertEqual(p.scene, "jellyfish")
+        self.assertEqual(p, picture(asdict(p)))
+
+    def test_social(self):
+        from lia.dialogue import plan_turn
+
+        for message in ("Hey there", "Hello again", "Hi there Lia"):
+            self.assertEqual(plan_turn(message, {})[1], "greeting")
+
+    def test_2k(self):
+        from lia.scene_edit import dimensions
+        from lia.projects import picture
+        from dataclasses import asdict
+
+        for shape, size in [
+            ("wide", (2560, 1440)),
+            ("portrait", (1440, 2560)),
+            ("square", (2048, 2048)),
+        ]:
+            p = plan(f"/image pagoda {shape} 2k seed 7", library(), None, None)[0]
+            self.assertEqual(p, picture(asdict(p)))
+            self.assertEqual(dimensions(p), size)
+            standard = plan("make it standard", library(), p, None)[0]
+            self.assertFalse(standard.resolution)
+            self.assertEqual(plan("render it in 2k", library(), standard, None)[0], p)
+        with self.assertRaises(ValueError):
+            plan("/image pagoda 2560x2560", library(), None, None)
+
+    @unittest.skipUnless(media, "optional media libraries")
+    def test_native_resolution(self):
+        from lia.prism import draw
+        from unittest.mock import patch
+
+        p = plan("/image 3d silver coil wide 2k", library(), None, None)[0]
+        with patch("lia.sculpt.preview") as render:
+            draw(p, library())
+            self.assertEqual(render.call_args.args[-1], (2560, 1440))
