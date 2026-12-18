@@ -165,7 +165,7 @@ python -m lia
 Alternatively, install from this checkout with `python -m pip install -e ".[music]"` on desktop.
 Pulse uses NumPy for synthesis and FFmpeg for local MP4 export. A system FFmpeg
 with libx264 and AAC takes priority over the imageio-ffmpeg binary.
-The existing 1.1.1 downloads predate this feature. Cofriend 1.2 on Android uses WAV.
+Cofriend 1.2 on Android uses WAV.
 
 In a LIA chat, try these messages in order.
 
@@ -196,10 +196,10 @@ Pulse renders all audio and a spectrum animation locally. Files remain in
 
 ## Cofriend app downloads
 
-- [Cofriend 1.1.1 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.1.1-windows) — download and extract the ZIP, then open Cofriend.
-- [Cofriend 1.1.1 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.1.1-android) — download and open the APK.
+- [Cofriend 1.2.0 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.2.0-windows) — download and extract the ZIP, then open Cofriend.
+- [Cofriend 1.2.0 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.2.0-android) — download and open the APK.
 
-The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The Android package built and installed on an emulator, where the launch check lost its connection. These app downloads use the full template library and an earlier engine snapshot than the Python starter.
+The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The APK passed signature and archive checks. Export your chats before upgrading. Android may reject an in-place update when the signing key changes. Both releases include SHA-256 files and use the [full native source snapshot](https://github.com/Expstudiooficial/Lia2.0/tree/cofriend-v1.2.0-windows/cofriend). Later desktop CLI additions are in the Alpha 18 wheel.
 
 
 ## Work with the source

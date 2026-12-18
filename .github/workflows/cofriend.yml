@@ -88,34 +88,11 @@ jobs:
 
   release:
     needs: package
-    if: always() && !cancelled() && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    if: success() && github.ref == 'refs/heads/main'
     permissions:
       contents: write
       actions: read
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: cofriend-*
-          merge-multiple: true
-          path: downloads
-      - name: Publish verified builds separately
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          cd downloads
-          for platform in windows android; do
-            suffix=zip
-            note="Extract the complete ZIP and run Cofriend. This Windows build is unsigned. MP4 export is included."
-            if [ "$platform" = android ]; then
-              suffix=apk
-              note="Debug-signed Android APK. Back up your chats before upgrading. An older APK with another signature cannot be upgraded in place. Local audio export uses WAV."
-            fi
-            file=cofriend-1.2.0-$platform.$suffix
-            test -s "$file" || continue
-            sha256sum "$file" > "$file.sha256"
-            tag=cofriend-v1.2.0-$platform
-            gh release create "$tag" "$file" "$file.sha256" --target "$GITHUB_SHA" --title "Cofriend 1.2.0 · ${platform^}" --notes "Creative Studio, editable Prism layers and Pulse timeline. $note"
-          done
+    uses: ./.github/workflows/publish-native.yml
+    with:
+      build: ${{ format('{0}', github.run_id) }}
+      platform: ${{ inputs.platform }}

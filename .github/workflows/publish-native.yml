@@ -1,11 +1,24 @@
 name: Publish existing Cofriend packages
 on:
+  workflow_call:
+    inputs:
+      build:
+        required: true
+        type: string
+      platform:
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       build:
         description: Completed public native workflow run ID
         required: true
         type: string
+      platform:
+        description: Native build
+        type: choice
+        options: [both, windows, android]
+        default: both
 permissions:
   actions: read
   contents: write
@@ -15,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [windows, android]
+        platform: ${{ fromJSON(inputs.platform == 'both' && '["windows","android"]' || format('["{0}"]', inputs.platform)) }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -23,14 +36,24 @@ jobs:
       RUN: ${{ inputs.build }}
       PLATFORM: ${{ matrix.platform }}
     steps:
-      - name: Require existing source tag on the native build commit
+      - name: Bind the platform tag to the checked source commit
         run: |
           set -euo pipefail
           [[ "$RUN" =~ ^[0-9]+$ ]]
           info=$(gh api "repos/$GH_REPO/actions/runs/$RUN")
           jq -e '.head_branch=="main" and .path==".github/workflows/cofriend.yml" and .event=="workflow_dispatch"' <<<"$info"
           tag=cofriend-v1.2.0-$PLATFORM
-          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$(jq -r .head_sha <<<"$info")"
+          sha=$(jq -r .head_sha <<<"$info")
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" --silent 2>/dev/null; then
+            test "$RUN" = "$GITHUB_RUN_ID"
+            test "$sha" = "$GITHUB_SHA"
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" --silent
+          fi
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+          if gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null |grep -qx false; then
+            echo "::error::Existing public release is immutable. Increment the version first."
+            exit 1
+          fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v7
         with:
