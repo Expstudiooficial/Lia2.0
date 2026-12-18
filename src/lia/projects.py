@@ -76,7 +76,8 @@ def load(path):
     from .music import Song, VOICES
     from .instruments import ALIASES
     from .score import TRACKS, SECTIONS
-    from .singers import WORDS, SYLLABLES
+    from .singers import WORDS, SYLLABLES, SPEAKERS
+    import re
 
     try:
         with Path(path).open("rb") as stream:
@@ -100,11 +101,11 @@ def load(path):
         s = Song(**d)
         if (
             s.singer
-            and s.singer not in VOICES
+            and s.singer not in (*VOICES,*SPEAKERS)
             or len(s.parts) > 7
             or any(p not in ALIASES for p in s.parts)
             or len(s.syllables) > 32
-            or any(x not in WORDS and x not in SYLLABLES for x in s.syllables)
+            or (any(not isinstance(x,str) or len(x)>24 or not re.fullmatch(r"[a-z]+(?:'[a-z]+)?",x) for x in s.syllables) if s.singer in SPEAKERS else any(x not in WORDS and x not in SYLLABLES for x in s.syllables))
             or any(type(x) != int for x in (s.seconds, s.bpm, s.seed, s.kit, s.outro))
             or any(
                 type(x) != int or not 0 <= x <= 100

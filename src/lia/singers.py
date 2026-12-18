@@ -1,4 +1,5 @@
 """Small formant synthesizer for monophonic, pitched syllables."""
+from .speech import SPEAKERS
 import random
 import re
 
@@ -8,6 +9,7 @@ VOICES = FEMALE + MALE
 MENU = ("Choose a synthetic singer with /music lofi singer luna, or say 'use a male voice'. "
         "These voices sing syllables. Try /music house singer kai sing la na oh.\n\n"
         "Female: "+", ".join(FEMALE)+"\n\nMale: "+", ".join(MALE))
+MENU += "\n\nKokoro · /music folk singer af_heart sing follow the river home\n"+", ".join(SPEAKERS)
 VOWELS = {"ah":(780,1150,2650),"oh":(490,860,2480),"oo":(345,760,2200),
           "ee":(310,2150,2900),"eh":(550,1770,2550),"ahh":(740,1200,2600)}
 SYLLABLES = {"la":"ah","na":"ah","ma":"ah","do":"oo","da":"ah","lo":"oh",
@@ -32,6 +34,16 @@ def select(q,style,seed,previous,syllables):
     if re.search(r"\b(?:instrumental|no vocals?|without vocals?|remove (?:the )?singer)\b",q):
         return "",()
     line = re.search(r"\b(?:sing|lyrics) (.+)$",q)
+    requested=re.search(r"\b(?:kokoro|singer|voice) (?:named )?([a-z]{2}_[a-z]+)\b",q)
+    if requested and requested[1] not in SPEAKERS:raise ValueError(MENU)
+    kokoro=requested[1] if requested else "af_heart" if re.search(r"\bkokoro\b",q) else previous if previous in SPEAKERS and line else ""
+    if kokoro:
+        lyrics=tuple(re.findall(r"[a-z]+(?:'[a-z]+)?",line[1])) if line else syllables
+        if line and (not 1<=len(lyrics)<=32 or any(len(w)>24 for w in lyrics) or re.search(r"[^a-z ,.!?'\"-]",line[1])):
+            raise ValueError("Use up to 32 short English words after sing.")
+        return kokoro,lyrics or ("we","rise","above","the","clouds")
+    if previous in SPEAKERS and re.search(r"\b(?:voice|singer|vocals?)\b",q):
+        syllables=()
     if line:
         syllables = tuple(line[1].replace("-"," ").replace(","," ").strip('"').split())
         if not 1<=len(syllables)<=32 or not all(s in SYLLABLES or s in WORDS for s in syllables):
@@ -56,6 +68,9 @@ def select(q,style,seed,previous,syllables):
 
 def sing(name, syllable, t, hz, duration):
     import numpy as np
+    if name in SPEAKERS:
+        from .pitched_voice import pitched
+        return pitched(name,syllable,t,hz,duration)
     i = VOICES.index(name)
     register = i%6
     family = (i%18)//6

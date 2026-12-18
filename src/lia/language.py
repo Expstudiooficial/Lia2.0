@@ -4575,6 +4575,12 @@ class LanguageProcessor:
         inherit meaning instead of falling into a generic bucket.
         """
         context = context or {}
+        # Speech recognizers often format a spoken percentage as "15%".
+        if "%" in text or "percent" in text.lower():
+            numbers=replace_english_number_words(text.lower().strip(" .?!"))
+            percent=re.fullmatch(r"(?:(?:how much is|what is|what's|calculate) )?(\d{1,12}(?:\.\d+)?) *(?:%|percent) of (\d{1,12}(?:\.\d+)?)",numbers)
+            if percent:
+                return Intent("math",.95,{"expression":f"{percent[1]} / 100 * {percent[2]}"},[],text,{})
         # A newly taught name is usually absent from the vocabulary.
         # Correcting it before storage silently changes the subject.
         if re.match(r"^(?:(?:remember|learn) that |(?:zapamataj si|pamataj si|nauc sa),? ze )",

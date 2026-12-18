@@ -33,6 +33,18 @@ def path(edges, start, end):
 def reason(q, ctx):
     # Resolve a bare numeric reply only immediately after an unresolved difference.
     pending = ctx.get("count_pending")
+    if pending or re.search(r"\b(?:has|have|owns?|holds?|gave|sent|gives)\b", q):
+        from .language import replace_english_number_words
+
+        candidate = replace_english_number_words(
+            re.sub(r"(?<=[a-z])-(?=[a-z])", " ", q)
+        )
+        if (
+            FACT.fullmatch(candidate)
+            or CHANGE.fullmatch(candidate)
+            or (pending and candidate.isdigit())
+        ):
+            q = candidate
     if (
         pending
         and ctx.get("last_intent") == "quantities"

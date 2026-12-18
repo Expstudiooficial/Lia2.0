@@ -46,7 +46,7 @@ from .reactions import ALLOWED_EMOJIS, PinnedMessages, ReactionStore
 from .reasoning import Effort
 from .subagents import SubagentTeam, format_report
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 EFFORTS = [Effort.AUTO, Effort.LOW, Effort.MEDIUM, Effort.HIGH]
 
 
@@ -75,6 +75,7 @@ class LiaApp:
         self.effort = Effort(self.settings["effort"])
         self.last_response = None
         self.last_message = ""
+        self.voice_panel = None
         self._busy = False
         self.web_search_key = None
         # Message reactions + pins share one persisted chat-state file.
@@ -126,6 +127,7 @@ class LiaApp:
         self.page.update()
 
     def _on_keyboard(self, event) -> None:
+        if self.voice_panel is not None:return
         action = shortcut_action(
             getattr(event, "key", ""), ctrl=getattr(event, "ctrl", False),
             meta=getattr(event, "meta", False),
@@ -259,6 +261,7 @@ class LiaApp:
                 ft.Row(spacing=2,
                        vertical_alignment=ft.CrossAxisAlignment.END,
                        controls=[self.attach_button, self.input_field,
+                                 ft.IconButton(icon=ft.Icons.MIC,tooltip="LIA Voice",on_click=self._voice),
                                  self.send_button]),
             ]))
 
@@ -545,6 +548,15 @@ class LiaApp:
         except RuntimeError:
             # The composer may already have unmounted. Sending still works.
             return
+
+    async def _voice(self,event):
+        if self._busy or self.voice_panel or not self._require_engine():return
+        try:
+            from .voice_ui import VoicePanel
+            self.voice_panel=VoicePanel(self)
+            self.page.show_dialog(self.voice_panel.dialog)
+        except ImportError:
+            self._snack("Install flet-audio and flet-audio-recorder for voice mode.")
 
     def _on_send(self, event) -> None:
         message = (self.input_field.value or "").strip()

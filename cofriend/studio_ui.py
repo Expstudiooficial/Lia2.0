@@ -305,7 +305,52 @@ class Editor:
 
     def tracks(self, controls):
         p = self.p
+        from .speech import SPEAKERS
+        from .music import parse
+
         bars = timeline(p)
+        singer = ft.Dropdown(
+            label="Kokoro · melodic speech",
+            value=(
+                p.singer
+                if p.singer in SPEAKERS
+                else getattr(self.app, "speaker", "af_heart")
+            ),
+            options=options(SPEAKERS),
+        )
+        words = ft.TextField(
+            label="English lyric · up to 32 short words",
+            value=" ".join(p.syllables) or "follow the river and carry me home",
+            max_length=220,
+        )
+
+        def apply_voice(e):
+            try:
+                self.change(
+                    parse(f"/music remix singer {singer.value} sing {words.value}", p)
+                )
+            except ValueError as exc:
+                words.error = str(exc)
+                self.page.update()
+
+        controls.extend(
+            [
+                singer,
+                words,
+                ft.Row(
+                    wrap=True,
+                    controls=[
+                        ft.OutlinedButton(content="Set vocal", on_click=apply_voice),
+                        ft.OutlinedButton(
+                            content="Instrumental",
+                            on_click=lambda e: self.change(
+                                replace(p, singer="", syllables=())
+                            ),
+                        ),
+                    ],
+                ),
+            ]
+        )
         controls.append(
             ft.Text(f"{p.seconds} seconds   ·   {p.bpm} BPM   ·   {p.style.title()}")
         )

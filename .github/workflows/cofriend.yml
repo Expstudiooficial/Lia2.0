@@ -1,4 +1,4 @@
-name: Build Cofriend 1.3.0
+name: Build Cofriend 1.4.0
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cofriend-1-3
+  group: cofriend-1-4
   cancel-in-progress: false
 
 jobs:
@@ -40,14 +40,20 @@ jobs:
       - name: Compile and smoke-test the Sculta native engine
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         run: python cofriend/build_sculta.py ${{ matrix.platform }}
+      - name: Stage verified Kokoro, Silero and Whisper models
+        if: inputs.platform == 'both' || inputs.platform == matrix.platform
+        run: python src/lia/voice_pack.py ${{ matrix.platform }}
+      - name: Load all 54 Kokoro voices on Windows
+        if: matrix.platform == 'windows' && inputs.platform != 'android'
+        run: python -c "import sys; sys.path.insert(0, 'build/native/src'); from lia.speech import tts; assert tts()"
       - uses: flet-dev/flet-build-action@v1
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         with:
           working-directory: build/native
           target: ${{ matrix.target }}
           runner-python-version: '3.12'
-          build-number: 7
-          build-version: 1.3.0
+          build-number: 8
+          build-version: 1.4.0
           output-directory: build/app
       - name: Verify the Android package
         if: matrix.target == 'apk' && inputs.platform != 'windows'
@@ -60,10 +66,11 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               if "AndroidManifest.xml" not in z.namelist() or z.testzip():
                   raise SystemExit("Corrupt APK")
-          shutil.copyfile(apk,"downloads/cofriend-1.3.0-android.apk")
+          shutil.copyfile(apk,"downloads/cofriend-1.4.0-android.apk")
           PY
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --print-certs downloads/*.apk
+          "$(dirname "$signer")/aapt" dump permissions downloads/*.apk | grep android.permission.RECORD_AUDIO
       - name: Verify the Windows window and package the app
         if: matrix.target == 'windows' && inputs.platform != 'android'
         shell: pwsh
@@ -86,7 +93,7 @@ jobs:
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
           New-Item -ItemType Directory downloads
-          Compress-Archive -Path "build/native/build/app/*" -DestinationPath downloads/cofriend-1.3.0-windows.zip
+          Compress-Archive -Path "build/native/build/app/*" -DestinationPath downloads/cofriend-1.4.0-windows.zip
       - uses: actions/upload-artifact@v7
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         with:
