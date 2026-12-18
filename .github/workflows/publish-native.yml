@@ -1,0 +1,72 @@
+name: Publish existing Cofriend packages
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Completed public native workflow run ID
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows, android]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.build }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - name: Require existing source tag on the native build commit
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          info=$(gh api "repos/$GH_REPO/actions/runs/$RUN")
+          jq -e '.head_branch=="main" and .path==".github/workflows/cofriend.yml" and .event=="workflow_dispatch"' <<<"$info"
+          tag=cofriend-v1.2.0-$PLATFORM
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$(jq -r .head_sha <<<"$info")"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v7
+        with:
+          name: cofriend-${{ matrix.platform }}
+          run-id: ${{ inputs.build }}
+          github-token: ${{ github.token }}
+          path: downloads
+      - name: Check archive and create draft
+        run: |
+          set -euo pipefail
+          cd downloads
+          file=cofriend-1.2.0-windows.zip
+          note="Extract the complete ZIP and run Cofriend. This Windows build is unsigned. The responsive window check passed."
+          if [ "$PLATFORM" = android ]; then
+            file=cofriend-1.2.0-android.apk
+            note="Android APK with a debug signature. Back up your chats before upgrading. An older APK with another signature cannot be upgraded in place. Local audio export uses WAV."
+          fi
+          test -s "$file" || { echo "::error::Missing $file"; ls; exit 1; }
+          unzip -tq "$file"
+          sha256sum "$file" > "$file.sha256"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+          if ! gh release view "$TAG" --repo "$GH_REPO" --json isDraft --jq .isDraft 2>/dev/null |grep -qx true; then
+            gh release create "$TAG" --verify-tag --draft --repo "$GH_REPO" --title "Cofriend 1.2.0 · ${PLATFORM^}" --notes "Creative Studio, editable Prism layers and Pulse timeline. $note" 2>../err || { echo "::error::$(head -c 350 ../err)"; exit 1; }
+          fi
+      - name: Upload and verify SHA-256
+        run: |
+          set -euo pipefail
+          cd downloads
+          for asset in "$FILE" "$FILE.sha256"; do
+            expected="sha256:$(sha256sum "$asset" | cut -d' ' -f1)"
+            for retry in 1 2 3; do
+              current=$(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq ".assets[] | select(.name==\"$asset\") | .digest")
+              if [ "$current" = "$expected" ]; then break; fi
+              gh release upload "$TAG" "$asset" --repo "$GH_REPO" --clobber 2>../err || { echo "::warning::$(head -c 300 ../err)"; sleep 5; }
+            done
+            actual=$(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq ".assets[] | select(.name==\"$asset\") | .digest")
+            test "$actual" = "$expected" || { echo "::error::Digest mismatch for $asset, received $actual"; exit 1; }
+          done
+          gh release edit "$TAG" --repo "$GH_REPO" --draft=false
