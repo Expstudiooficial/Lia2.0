@@ -1,0 +1,155 @@
+name: Verify public Cofriend APK
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Cofriend build run with the Android artifact
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Require this repository's main native workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.apk_run_id }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e '.head_branch=="main" and .path==".github/workflows/cofriend.yml" and .event=="workflow_dispatch"'
+      - uses: actions/download-artifact@v7
+        with:
+          name: cofriend-android
+          path: build/native
+          run-id: ${{ inputs.apk_run_id }}
+          github-token: ${{ github.token }}
+      - name: Prepare the Android emulator
+        timeout-minutes: 12
+        env:
+          COFRIEND_EMULATOR_IMAGE: android-34-aosp
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The emulator binary links to PulseAudio even with audio disabled.
+          if ! dpkg-query -W -f='${db:Status-Status}' libpulse0 2>/dev/null | grep -qx installed; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libpulse0
+          fi
+          case "$COFRIEND_EMULATOR_IMAGE" in
+            android-35-google) image='system-images;android-35;google_apis;x86_64' ;;
+            android-34-aosp) image='system-images;android-34;default;x86_64' ;;
+            *) exit 1 ;;
+          esac
+          cli="$ANDROID_HOME/cmdline-tools/latest/bin"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cofriend-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          test -c /dev/kvm || { echo '::error::The runner has no /dev/kvm device'; exit 1; }
+          if ! test -r /dev/kvm || ! test -w /dev/kvm; then
+            sudo chown "$(id -un)" /dev/kvm
+          fi
+          timeout --kill-after=10s 600s "$cli/sdkmanager" "$image" emulator
+          printf 'no\n' | timeout --kill-after=10s 45s "$cli/avdmanager" create avd --force --name cofriend --package "$image" --path "$ANDROID_AVD_HOME/cofriend.avd"
+          if ! test -f "$ANDROID_AVD_HOME/cofriend.ini"; then
+            echo '::error::avdmanager did not create the Cofriend AVD in ANDROID_AVD_HOME'
+            exit 1
+          fi
+          printf '%s\n' "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Boot the Android emulator
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          emulator="$ANDROID_HOME/emulator/emulator"
+          for option in -version -accel-check; do
+            if output=$("$emulator" "$option" 2>&1); then
+              printf '%s\n' "$output"
+            else
+              message=$(printf '%s' "$output" | tr '\n' ' ')
+              echo "::error::Emulator $option failed at $emulator. ${message:0:1000}"
+              exit 1
+            fi
+          done
+          log="$RUNNER_TEMP/emulator.log"
+          "$emulator" -avd cofriend -no-window -no-audio -no-snapshot -no-boot-anim -gpu software -feature -Vulkan -memory 2048 > "$log" 2>&1 &
+          for i in $(seq 1 60); do
+            if ! kill -0 "$!" 2>/dev/null; then
+              tail -100 "$log"
+              message=$(grep -Ei 'fatal|error|panic' "$log" | tail -3 | tr '\n' ' ' || true)
+              echo "::error::Android emulator exited during boot. ${message:0:1000}"
+              exit 1
+            fi
+            if timeout --kill-after=2s 3s adb shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1 &&
+               timeout --kill-after=2s 5s adb shell cmd package path android | grep -q '^package:'; then
+              timeout --kill-after=2s 15s adb shell wm dismiss-keyguard || true
+              exit 0
+            fi
+            sleep 2
+          done
+          echo '::error::Android did not finish booting'
+          exit 1
+      - name: Install Cofriend
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=$(find build/native -name '*.apk' -print -quit)
+          aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          if ! timeout --kill-after=5s 45s "$aapt" dump badging "$apk" > "$RUNNER_TEMP/cofriend-badging.txt"; then
+            echo '::error::Could not read the Cofriend APK package metadata'
+            exit 1
+          fi
+          package=$(awk -F"'" '/^package:/{print $2; exit}' "$RUNNER_TEMP/cofriend-badging.txt")
+          activity=$(awk -F"'" '/^launchable-activity:/{print $2; exit}' "$RUNNER_TEMP/cofriend-badging.txt")
+          if [[ ! "$package" =~ ^[[:alnum:]_.]+$ || ! "$activity" =~ ^[[:alnum:]_.]+$ ]]; then
+            echo '::error::Cofriend APK package or launch activity is missing'
+            exit 1
+          fi
+          if ! timeout --kill-after=5s 200s adb install -t "$apk"; then
+            echo '::error::Could not install the Cofriend APK on the booted emulator'
+            exit 1
+          fi
+          printf 'COFRIEND_PACKAGE=%s\nCOFRIEND_ACTIVITY=%s\n' "$package" "$activity" >> "$GITHUB_ENV"
+      - name: Launch Cofriend and verify its foreground activity
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          component="$COFRIEND_PACKAGE/$COFRIEND_ACTIVITY"
+          if ! started=$(timeout --kill-after=2s 30s adb shell am start -n "$component" 2>&1) || grep -qi 'error:' <<< "$started"; then
+            message=$(printf '%s' "$started" | tr '\n' ' ')
+            echo "::error::Could not start Cofriend. ${message:0:1000}"
+            exit 1
+          fi
+          echo "$started"
+          sleep 20
+          focus=''
+          process=''
+          for i in $(seq 1 12); do
+            process=$(timeout --kill-after=2s 10s adb shell pidof "$COFRIEND_PACKAGE" || true)
+            focus=$(timeout --kill-after=2s 15s adb shell dumpsys window | grep 'mCurrentFocus' || true)
+            if [[ -n "$process" && "$focus" == *"$COFRIEND_PACKAGE"* ]]; then
+              printf 'Cofriend pid %s, %s\n' "$process" "$focus"
+              exit 0
+            fi
+            sleep 4
+          done
+          app_log=$(timeout --kill-after=2s 10s adb logcat -d -t 800 2>/dev/null | grep -F "$COFRIEND_PACKAGE" | tail -4 | tr '\n' ' ' || true)
+          devices=$(timeout --kill-after=2s 5s adb devices | tr '\n' ' ' || true)
+          emulator_log=$(grep -Ei 'fatal|panic|error' "$RUNNER_TEMP/emulator.log" | tail -3 | tr '\n' ' ' || true)
+          echo "::error::Cofriend was not the focused app. PID: ${process:-none}. Focus: ${focus:0:150}. ADB: ${devices:0:150}. App: ${app_log:0:350}. Emulator: ${emulator_log:0:300}"
+          exit 1
+      - name: Collect Android diagnostics
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          if test -f "$RUNNER_TEMP/emulator.log"; then
+            tail -100 "$RUNNER_TEMP/emulator.log"
+            timeout --kill-after=2s 10s adb logcat -d -t 200 || true
+            timeout --kill-after=2s 10s adb emu kill || true
+          fi
