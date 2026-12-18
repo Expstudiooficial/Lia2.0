@@ -136,6 +136,7 @@ class Editor:
                     for name, prompt in (
                         ("Lake print", "/image pagoda sunset"),
                         ("Jellyfish", "/image jellyfish night"),
+                        ("Sculta", "/image 3d teal orrery square 2k"),
                         ("Sculpture", "/image 3d gold metal knot night"),
                         ("Swing", "/music jazz 16s wav"),
                         ("Fingerstyle", "/music folk g major 16s wav"),

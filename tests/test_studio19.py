@@ -126,3 +126,19 @@ class Studio19(unittest.TestCase):
         with patch("lia.sculpt.preview") as render:
             draw(p, library())
             self.assertEqual(render.call_args.args[-1], (2560, 1440))
+
+    def test_sculta(self):
+        from lia.sculta import MODELS, design
+        from lia.projects import picture
+        from dataclasses import asdict
+
+        for model in MODELS:
+            p = plan(
+                "/image 3d teal " + model + " square 2k seed 7", library(), None, None
+            )[0]
+            self.assertEqual(p.scene, model)
+            self.assertEqual(p, picture(asdict(p)))
+            if media:
+                self.assertNotIn(b"load(", design(p, library()["palettes"][p.palette]))
+        flat = plan("/image lighthouse", library(), None, None)[0]
+        self.assertNotEqual(flat.scene, "lighthouse")

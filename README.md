@@ -4,10 +4,10 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The [Cofriend interface and full template packs](cofriend/) are now public in this repository. They are built separately from the starter wheel.
 
-[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.20) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.21) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 
-After installing the creative extras, try `/image jellyfish night 2k seed 3`, `/image pagoda sunset seed 42`, `/image 3d gold metal knot night seed 3` or `/music jazz 18s wav seed 91`. See [Studio](docs/studio/README.md) for all nine music styles, 3D export and multi-step edits.
+For Sculta modeling see the [native setup](docs/studio/README.md#alpha-21-and-sculta). After installing the creative extras, try `/image jellyfish night 2k seed 3`, `/image pagoda sunset seed 42`, `/image 3d gold metal knot night seed 3` or `/music jazz 18s wav seed 91`. See [Studio](docs/studio/README.md) for all nine music styles, 3D export and multi-step edits.
 
 ## Creative Studio
 
@@ -43,7 +43,7 @@ and follow up with “Why?” to see the arithmetic.
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a20-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a21-py3-none-any.whl
 python -m lia
 ```
 
@@ -138,7 +138,7 @@ To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy and P
 
 ## Prism image composer
 
-From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a20-py3-none-any.whl[images,music]"`. Cofriend 1.3 includes a visual layer editor and song timeline.
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a21-py3-none-any.whl[images,music]"`. Cofriend 1.3 includes a visual layer editor and song timeline.
 
 Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
 
@@ -161,7 +161,7 @@ The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’
 For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a20-py3-none-any.whl[images,music]"
+python -m pip install "lia_pi-2.0.0a21-py3-none-any.whl[images,music]"
 python -m lia
 ```
 

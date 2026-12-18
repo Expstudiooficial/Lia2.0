@@ -17,14 +17,16 @@ from .scene_edit import interpret, edit as modify, composite
 from .figures import FIGURES as CHARACTERS, render_figure
 from .sculpt import SCULPTS
 
-FIGURES = CHARACTERS + SCULPTS
+from .sculta import MODELS
+
+FIGURES = CHARACTERS + SCULPTS + MODELS
 
 ROOT = Path(__file__).parent / "data" / "image_templates"
 ARCHIVE = (
     "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.19.3/skimage/data/"
 )
 HELP = (
-    "Try /image pagoda sunset 2k or /image 3d gold metal knot, bloom or coil. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
+    "Try /image 3d orrery, vase, gear, pawn, saturn, observatory or lighthouse. Try /image pagoda sunset 2k or /image 3d gold metal knot, bloom or coil. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
     "city, ocean, desert, galaxy and rocket. Use /image web galaxy for a verified "
     "archive download, /image remix night or /image variation to revise a scene."
 )
@@ -93,7 +95,7 @@ def cover_for(song):
     )
     catalog = library()
     rng = random.Random(song.seed)
-    subjects = [*FIGURES, "pagoda", "jellyfish", *catalog["scenes"]]
+    subjects = [*CHARACTERS, *SCULPTS, "pagoda", "jellyfish", *catalog["scenes"]]
     scene = next(
         (
             name
@@ -160,6 +162,13 @@ def plan(q, catalog, last, song):
         r"(?:add|make it|change it to) (?:an? )?(aurora|northern lights|rain|snow|clear|rainy|snowy)|(?:clear the sky|remove (?:the )?(?:snow|rain|aurora))",
         q,
     )
+    if not natural and re.match(
+        r"^(?:make|generate|create)(?: me)? (?:an? )?(?:3d|sculta|cad) (?:\w+ ){0,3}(?:"
+        + "|".join(MODELS)
+        + r")\b",
+        q,
+    ):
+        natural = re.match(r"^\w+ ", q)
     if not natural and re.match(
         r"^(?:make|generate|create)(?: me)? (?:a |an )?3d (?:character|robot|bunny|bear|alien|rabbit|bloom|coil|knot)\b",
         q,
@@ -229,6 +238,12 @@ def plan(q, catalog, last, song):
         ),
         None,
     )
+    if (
+        figure in MODELS
+        and not words.intersection({"3d", "sculta", "cad"})
+        and not remix
+    ):
+        figure = None
     if "rabbit" in words:
         figure = "bunny"
     if figure or ("character" in words and not scene):
@@ -288,7 +303,7 @@ def plan(q, catalog, last, song):
         ),
         catalog,
     )
-    if scene in SCULPTS:
+    if scene in SCULPTS + MODELS:
         from .atlas import COLORS
 
         spec = replace(
@@ -359,6 +374,10 @@ def draw(spec, catalog, online=False):
     top, sky, light, mid, ink = map(
         ImageColor.getrgb, catalog["palettes"][spec.palette]
     )
+    if spec.scene in MODELS:
+        from .sculta import preview
+
+        return preview(spec, catalog["palettes"][spec.palette], (w, h))
     if spec.scene in SCULPTS:
         from .sculpt import preview
 
@@ -551,6 +570,7 @@ def library():
 
 def soundtrack(spec):
     style = {
+        **{name: "classical" for name in MODELS},
         "jellyfish": "ambient",
         "bloom": "classical",
         "coil": "arcade",

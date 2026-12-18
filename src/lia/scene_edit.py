@@ -7,7 +7,9 @@ from .atlas import Layer, COLORS, SUBJECTS, recipes, layout, stage, paint
 from .figures import FIGURES
 from .sculpt import SCULPTS
 
-FIGURES = FIGURES + SCULPTS
+from .sculta import MODELS
+
+FIGURES = FIGURES + SCULPTS + MODELS
 
 NAMES = "|".join(sorted(SUBJECTS, key=len, reverse=True))
 COLOR = "|".join(COLORS)
@@ -170,7 +172,7 @@ def interpret(q, base, catalog):
     if (
         not key
         and len(matches) == 1
-        and matches[0][3] in FIGURES
+        and matches[0][3] in FIGURES and base.scene == matches[0][3]
         and not background
         and "2d" not in q
     ):

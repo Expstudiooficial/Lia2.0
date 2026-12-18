@@ -37,6 +37,12 @@ def glb(spec, palette):
     from PIL import ImageColor
     from .sculpt import SCULPTS, mesh, tint
 
+    from .sculta import MODELS, assets
+
+    if spec.scene in MODELS:
+        from .scene_edit import dimensions
+
+        return assets(spec, palette, dimensions(spec))[1]
     if spec.scene in SCULPTS:
         points, normals, faces = mesh(spec)
         chunks = [

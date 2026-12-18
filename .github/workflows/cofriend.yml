@@ -30,6 +30,16 @@ jobs:
       - name: Assemble verified Cofriend source
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         run: python cofriend/stage.py
+      - uses: actions/checkout@v6
+        if: inputs.platform == 'both' || inputs.platform == matrix.platform
+        with:
+          repository: wrong-nebula/sculta
+          ref: 72f85d57e766fcaab7cf7d23e638c77cd653566a
+          path: sculta-source
+          persist-credentials: false
+      - name: Compile and smoke-test the Sculta native engine
+        if: inputs.platform == 'both' || inputs.platform == matrix.platform
+        run: python cofriend/build_sculta.py ${{ matrix.platform }}
       - uses: flet-dev/flet-build-action@v1
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         with:
@@ -54,32 +64,12 @@ jobs:
           PY
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --print-certs downloads/*.apk
-      - uses: actions/checkout@v6
-        if: matrix.target == 'windows' && inputs.platform != 'android'
-        with:
-          repository: zachshallbetter/blender-mcp-rs
-          ref: 4f5f2af6713effd2bbabebc218bd4f4f60c5b929
-          path: rust-audit
-          persist-credentials: false
-      - name: Bundle and test offline Blender MCP geometry audit
-        if: matrix.target == 'windows' && inputs.platform != 'android'
-        shell: pwsh
-        run: |
-          cargo build --manifest-path rust-audit/Cargo.toml --release --locked -p blender-mcp-cli
-          if ($LASTEXITCODE) { throw 'Audit build failed' }
-          $env:PYTHONPATH = 'src'
-          python -m pip install numpy Pillow
-          python -c "from lia.prism import Picture,library; from lia.model_export import glb; open('probe.glb','wb').write(glb(Picture('knot','night','square',3),library()['palettes']['night']))"
-          $report = rust-audit/target/release/blender-mcp.exe audit probe.glb --json | ConvertFrom-Json
-          if ($report.total_triangles -ne 30720) { throw 'Mesh audit failed' }
-          Copy-Item rust-audit/target/release/blender-mcp.exe build/native/build/app/
-          Copy-Item rust-audit/LICENSE-MIT build/native/build/app/blender-mcp-LICENSE-MIT.txt
       - name: Verify the Windows window and package the app
         if: matrix.target == 'windows' && inputs.platform != 'android'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = Get-ChildItem build/native/build/app -Filter *.exe | Where-Object Name -ne "blender-mcp.exe" | Select-Object -First 1
+          $exe = Get-ChildItem build/native/build/app -Filter *.exe | Select-Object -First 1
           if (!$exe) { throw 'No executable' }
           $app = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
           try {
