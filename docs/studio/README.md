@@ -178,3 +178,29 @@ For 2K, use `/image jellyfish night wide 2k seed 3`, `/image pagoda portrait 2k 
 Cofriend 1.3 builds [Sculta 0.4.7](https://github.com/wrong-nebula/sculta/tree/72f85d57e766fcaab7cf7d23e638c77cd653566a) as a native Rust library. The GPL-3.0-or-later sources, lockfile and license accompany the library in the app data. The build uses the C ABI of the sculta-wasm crate, compiled for Windows x64 or Android ARM64, ARMv7 and x86-64. The Python wheel can instead use the upstream `sculta` CLI on PATH.
 
 Try `/image 3d teal orrery square 2k seed 7`. Other subjects include vase, pawn, saturn, observatory, lighthouse and gear. Choose front, left or right for orthographic views. The default is isometric. Prism uses a square product view within rectangular outputs. Each scene is a constrained assembly with named parts. Only the built-in recipes reach Sculta. Filesystem imports are disabled. Mesh export works without Blender. For .blend, install Blender on PATH.
+
+## LIA Voice and Pulse vocals
+
+Open the microphone in Cofriend 1.4, choose English, Slovak or automatic recognition, select a Kokoro voice, then press **Start listening**. Ask a short question and pause. Speak over playback or press **Interrupt** to cut the reply short. **Mute mic** stops recording. **End session** returns to the chat. Wear headphones if the speaker triggers another turn.
+
+Voice uses the active LIA engine, template store, effort and conversation. Type and speak in the same chat to share context. The transcript and full reply stay in chat history. Audio is processed locally in memory. Long answers are shortened for playback and code blocks stay in chat. Type slash commands and attachment requests. Interrupting playback cannot undo work already performed by the engine.
+
+[Silero VAD](https://github.com/snakers4/silero-vad) detects speech, [Whisper Base](https://github.com/openai/whisper) transcribes it and [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) reads answers. These pretrained audio models run through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). LIA's text engine remains procedural. Recognition can mishear names, numbers and short utterances. Language selection affects recognition only. Kokoro pronunciation varies across speakers and languages, particularly for Slovak.
+
+Cofriend bundles the assets. For the Python edition on x64 Linux or Windows, install the voice extra and run the downloader once with an internet connection. Set `LIA_SPEECH_DIR` to change the default directory `~/.lia/speech`. The 132 MB Kokoro download is only part of the pack. Allow additional space for recognition, native libraries and extraction.
+
+```sh
+python -m pip install ".[voice]"
+python -m lia.voice_pack
+python -c "from lia.speech import speak,wav; from pathlib import Path; Path('hello.wav').write_bytes(wav(*speak('Hello from Lia.', 'af_heart')))"
+```
+
+For songs install the music extra as well. Choose a singer and lyrics in Studio or type one of these commands in chat.
+
+```text
+/music voices
+/music folk 14s 92 bpm g major wav seed 17 singer af_heart sing follow the river and carry me home
+/music jazz 14s 92 bpm g major wav seed 17 singer am_michael sing follow the river and carry me home
+```
+
+Pulse turns Kokoro speech into pitched vocals by stretching each word to a note, adjusting its pitch and adding vibrato. This experimental effect can sound robotic. Try a short refrain with sustained vowels. Put up to 32 short English words after `sing` at the end. The line repeats across available notes and a short score can cut it off. Use `instrumental` to remove vocals.

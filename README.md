@@ -4,10 +4,16 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The [Cofriend interface and full template packs](cofriend/) are now public in this repository. They are built separately from the starter wheel.
 
-[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.21) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.22) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 
 For Sculta modeling see the [native setup](docs/studio/README.md#alpha-21-and-sculta). After installing the creative extras, try `/image jellyfish night 2k seed 3`, `/image pagoda sunset seed 42`, `/image 3d gold metal knot night seed 3` or `/music jazz 18s wav seed 91`. See [Studio](docs/studio/README.md) for all nine music styles, 3D export and multi-step edits.
+
+## LIA Voice
+
+Use the microphone in Cofriend to talk in your current chat. Speak again to interrupt. [Hear a five-turn replay](docs/studio/samples/voice-conversation.mp3) with synthesized questions and LIA's replies. Pulse can shape Kokoro speech into pitched vocals. Listen to [Heart in a folk arrangement](docs/studio/samples/voice-heart.mp3) and [Michael in a jazz arrangement](docs/studio/samples/voice-michael.mp3).
+
+[Setup and commands](docs/studio/README.md#lia-voice-and-pulse-vocals) cover the 54 voices, recognition languages and limits. The optional audio layer uses pretrained models locally. Plain text chat still uses Python alone.
 
 ## Creative Studio
 
@@ -49,7 +55,7 @@ and follow up with “Why?” to see the arithmetic.
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a21-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a22-py3-none-any.whl
 python -m lia
 ```
 
@@ -144,7 +150,7 @@ To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy and P
 
 ## Prism image composer
 
-From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a21-py3-none-any.whl[images,music]"`. Cofriend 1.3 includes a visual layer editor and song timeline.
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a22-py3-none-any.whl[images,music]"`. Cofriend 1.4 includes a visual layer editor and song timeline.
 
 Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
 
@@ -167,14 +173,14 @@ The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’
 For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a21-py3-none-any.whl[images,music]"
+python -m pip install "lia_pi-2.0.0a22-py3-none-any.whl[images,music]"
 python -m lia
 ```
 
 Alternatively, install from this checkout with `python -m pip install -e ".[music]"` on desktop.
 Pulse uses NumPy for synthesis and FFmpeg for local MP4 export. A system FFmpeg
 with libx264 and AAC takes priority over the imageio-ffmpeg binary.
-Cofriend 1.3 on Android uses WAV.
+Cofriend 1.4 on Android uses WAV.
 
 In a LIA chat, try these messages in order.
 
@@ -205,10 +211,10 @@ Pulse renders all audio and a spectrum animation locally. Files remain in
 
 ## Cofriend app downloads
 
-- [Cofriend 1.3.0 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.3.0-windows) — download and extract the ZIP, then open Cofriend.
-- [Cofriend 1.3.0 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.3.0-android) — download and open the APK.
+- [Cofriend 1.4.0 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.4.0-windows) — download and extract the ZIP, then open Cofriend.
+- [Cofriend 1.4.0 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.4.0-android) — download and open the APK.
 
-The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The APK passed signature, archive and [emulator launch checks](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50359408061). Export your chats before upgrading. Android may reject an in-place update when the signing key changes. Both releases include SHA-256 files and use the [full native source snapshot](https://github.com/Expstudiooficial/Lia2.0/tree/cofriend-v1.3.0-windows/cofriend).
+The Windows build is unsigned and the Android build is debug-signed. Windows passed its launch check. The APK passed signature, archive and [emulator launch checks](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50365962819). Export your chats before upgrading. Android may reject an in-place update when the signing key changes. Both releases include SHA-256 files and use the [full native source snapshot](https://github.com/Expstudiooficial/Lia2.0/tree/cofriend-v1.4.0-windows/cofriend).
 
 
 ## Work with the source

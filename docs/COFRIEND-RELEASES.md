@@ -8,12 +8,13 @@ The public repository contains both the small engine distribution and the comple
 
 1. Run `python cofriend/stage.py` from the checkout. This assembles build/native and verifies each of 352 compressed JSONL packs before writing it. Allow 1 GB for expanded data, plus space for the build tools.
 2. For the embedded modeler install stable Rust and clone [Sculta](https://github.com/wrong-nebula/sculta) into `sculta-source` at commit `72f85d57e766fcaab7cf7d23e638c77cd653566a`. Run `python cofriend/build_sculta.py windows` on x64 Windows or `python cofriend/build_sculta.py android` on x64 Linux with ANDROID_NDK_HOME set. This copies native libraries and the corresponding source archive into the staged app.
-3. Install the Flet CLI matching cofriend/pyproject.toml and the platform toolchain. In build/native run `flet build windows` on Windows or `flet build apk` with the Android toolchain.
-4. For a small UI test, stage the source, install Flet and the creative extras, set PYTHONPATH to build/native/src and run `python -m unittest discover -s cofriend`.
+3. To include local voice, run `python src/lia/voice_pack.py windows` or `python src/lia/voice_pack.py android` from the checkout. This verifies pinned SHA-256 digests and stages the models and native libraries. Without this step the voice tools require a separately installed pack.
+4. Install the Flet CLI matching cofriend/pyproject.toml and the platform toolchain. In build/native run `flet build windows` on Windows or `flet build apk` with the Android toolchain.
+5. For a small UI test, stage the source, install Flet and the creative extras, set PYTHONPATH to build/native/src and run `python -m unittest discover -s cofriend`.
 
 ## Build and publish on GitHub
 
-A maintainer can dispatch **Build Cofriend 1.3.0** on main. Choose both or one platform. Standard Windows and Ubuntu runners package the app. The workflow launches the Windows executable, checks responsiveness and packages its complete directory. For Android it validates ZIP integrity, manifest presence and APK signature. Successful packages get separate releases and SHA-256 files. Existing releases are never overwritten. Bump version names, tags and build numbers before shipping a new version.
+A maintainer can dispatch **Build Cofriend 1.4.0** on main. Choose both or one platform. Standard Windows and Ubuntu runners package the app. The workflow launches the Windows executable, checks responsiveness and packages its complete directory. For Android it validates ZIP integrity, manifest presence and APK signature. Successful packages get separate releases and SHA-256 files. Existing releases are never overwritten. Bump version names, tags and build numbers before shipping a new version.
 
 For an Android startup check dispatch **Verify public Cofriend APK** with the numeric build run ID. It installs the matching artifact on a clean emulator and checks the foreground activity. This is separate from APK integrity and does not exercise every feature.
 
@@ -40,3 +41,16 @@ To recover an interrupted upload while the build artifacts are retained, run **P
 | --- | --- |
 | [Windows ZIP](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.3.0-windows) | `dc3b8d4a18494c4a2b076fc4120d972b39726f0775a20d32444e5f0c14c873df` |
 | [Android APK](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.3.0-android) | `05b7ab2dae3d0f7529bea592f7e02765dde77d7cdc86493535353904979f5cce` |
+
+## Reproduce the voice test
+
+After staging the Python app, install its dependencies and run `python -m lia.voice_pack` on x64 Linux or Windows if the staged app does not contain a matching pack. Set `PYTHONPATH` to `build/native/src`, `LIA_TEST_SPEECH=1` and `LIA_MIN_THINK=0`. Run `python -m unittest discover -s cofriend -v`. The integration test feeds two synthesized questions into the recorder callback and checks playback interruption, replies and return to listening. It substitutes the physical microphone and player. Check permissions, echo and latency on the target device separately.
+
+## Cofriend 1.4.0
+
+[Native build](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50362966089) · [Android launch](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50365962819)
+
+```text
+edee2fd6ad430544bb658652d5a8c6d9213a620d021c9f4e132b9ac1db22bc9f  cofriend-1.4.0-android.apk
+35eb17fc6cf071e80d3e3a21f0e9510ac97775044f77c3fec138835f72f564c2  cofriend-1.4.0-windows.zip
+```
