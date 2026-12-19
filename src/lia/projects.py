@@ -33,7 +33,7 @@ def picture(data):
         or not isinstance(p.title, str)
         or len(p.title) > 60
         or p.scene
-        not in (*library()["scenes"], *FIGURES, "pagoda", "jellyfish", "canvas")
+        not in (*library()["scenes"], *FIGURES, "pagoda", "jellyfish", "canyon", "islands", "canvas")
         or p.palette not in library()["palettes"]
         or p.shape not in ("square", "portrait", "wide")
         or p.recipe

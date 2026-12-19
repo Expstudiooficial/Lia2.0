@@ -134,6 +134,11 @@ class Editor:
                         content=name, on_click=lambda e, q=prompt: self.command(q)
                     )
                     for name, prompt in (
+                        ("Archipelago", "/image islands sunset"),
+                        ("Canyon", "/image canyon dawn"),
+                        ("Bossa nova", "/music bossa g major 16s wav"),
+                        ("Reggae", "/music reggae c major 16s wav"),
+                        ("Film score", "/music cinematic 20s wav"),
                         ("Lake print", "/image pagoda sunset"),
                         ("Jellyfish", "/image jellyfish night"),
                         ("Sculta", "/image 3d teal orrery square 2k"),

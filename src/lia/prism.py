@@ -26,7 +26,7 @@ ARCHIVE = (
     "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.19.3/skimage/data/"
 )
 HELP = (
-    "Try /image 3d orrery, vase, gear, pawn, saturn, observatory or lighthouse. Try /image pagoda sunset 2k or /image 3d gold metal knot, bloom or coil. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
+    "Try /image 3d orrery, vase, gear, pawn, saturn, observatory or lighthouse. Try /image islands, canyon or pagoda sunset 2k or /image 3d gold metal knot, bloom or coil. Try /image 3d robot waving, bunny, alien or bear. Scenes include mountains, forest, "
     "city, ocean, desert, galaxy and rocket. Use /image web galaxy for a verified "
     "archive download, /image remix night or /image variation to revise a scene."
 )
@@ -95,7 +95,15 @@ def cover_for(song):
     )
     catalog = library()
     rng = random.Random(song.seed)
-    subjects = [*CHARACTERS, *SCULPTS, "pagoda", "jellyfish", *catalog["scenes"]]
+    subjects = [
+        *CHARACTERS,
+        *SCULPTS,
+        "pagoda",
+        "jellyfish",
+        "islands",
+        "canyon",
+        *catalog["scenes"],
+    ]
     scene = next(
         (
             name
@@ -107,6 +115,9 @@ def cover_for(song):
     if not scene:
         scene = rng.choice(
             {
+                "bossa": ["islands", "ocean"],
+                "reggae": ["islands", "forest"],
+                "cinematic": ["canyon", "islands"],
                 "jazz": ["city", "pagoda"],
                 "folk": ["pagoda", "forest"],
                 "arcade": ["coil", "knot"],
@@ -252,6 +263,10 @@ def plan(q, catalog, last, song):
         )
     if words & {"pagoda", "sakura"}:
         scene = "pagoda"
+    if not q.startswith("template ") and words & {"island", "islands", "archipelago"}:
+        scene = "islands"
+    if not q.startswith("template ") and words & {"canyon", "mesa", "buttes"}:
+        scene = "canyon"
     if "jellyfish" in words:
         scene = "jellyfish"
     if "web" in words and scene not in catalog["photos"]:
@@ -315,6 +330,8 @@ def plan(q, catalog, last, song):
                 (k for k in ("metal", "glossy", "matte") if k in words), base.material
             ),
         )
+    if scene in ("canyon", "islands"):
+        spec = replace(spec, scene=scene, layers=())
     if scene == "jellyfish":
         if weather != "clear":
             raise ValueError("Choose clear for underwater scenes.")
@@ -382,6 +399,10 @@ def draw(spec, catalog, online=False):
         from .sculpt import preview
 
         return preview(spec, catalog["palettes"][spec.palette], (w, h))
+    if spec.scene in ("canyon", "islands"):
+        from .horizons import paint
+
+        return paint(spec, (top, sky, light, mid, ink), (w, h))
     if spec.scene == "jellyfish":
         from .medusa import paint
 
@@ -572,6 +593,8 @@ def soundtrack(spec):
     style = {
         **{name: "classical" for name in MODELS},
         "jellyfish": "ambient",
+        "islands": "bossa",
+        "canyon": "cinematic",
         "bloom": "classical",
         "coil": "arcade",
         "knot": "jazz",

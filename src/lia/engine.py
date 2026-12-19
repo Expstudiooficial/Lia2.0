@@ -3166,7 +3166,8 @@ class LiaEngine:
         planned = None
         if store_as in (None, message):
             from .reply_context import recall_turn
-            planned = recall_turn(message, self._context, self.memory, conversation_id)
+            from .continuity import follow
+            planned = follow(message, self._context) or recall_turn(message, self._context, self.memory, conversation_id)
             if (not planned and self._context.get("last_uncertain")
                     and re.fullmatch(r"(?:(?:can|could|would) you |please )?(?:give|show)(?: me)? (?:an? |another |some )?examples?(?: please)?[.?! ]*", normalize(message))):
                 planned = ("I don't know enough about that yet to give a reliable example. "
@@ -6896,11 +6897,11 @@ class LiaEngine:
                 }.get(lang, "I'm with you. Tell me a bit more.")
                 confidence = 0.5
 
-        if self._is_generic(text):
+        if intent.name != "continuity" and self._is_generic(text):
             text = self._honest_unknown(topic, lang)
             confidence = min(confidence, 0.4)
 
-        _conversational = {"smalltalk", "reaction", "greeting",
+        _conversational = {"continuity", "smalltalk", "reaction", "greeting",
                            "thanks", "farewell", "identity",
                            "capabilities", "preference", "opinion",
                            "help_request", "fact_override", "reply_recall", "reply_missing"}
@@ -6915,7 +6916,9 @@ class LiaEngine:
         # LIA_MIN_THINK=0 disables only the waiting (eval/tests);
         # validation/polish still runs. Code blocks pass verbatim.
         from .contexts import Schedule
-        if intent.name in {"relation", "relation_missing"}:
+        if intent.name == "continuity":
+            trace.append("used active conversation frame")
+        elif intent.name in {"relation", "relation_missing"}:
             trace.append(f"graph operation={dialogue.operation}")
         elif isinstance(dialogue, Schedule):
             trace.append("time budget allocated in whole minutes")
@@ -6956,6 +6959,7 @@ class LiaEngine:
             _topics.append(_real_topic)
         self._context = {
             "last_intent": intent.name,
+            "frames": self._context.get("frames", {}),
             "dialogue": dialogue,
             **{k:self._context[k] for k in ("counts","count_subject","music_undo","music_redo","image_undo","image_redo") if k in self._context},
             "events": self._context.get("events"),

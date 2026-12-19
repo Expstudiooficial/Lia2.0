@@ -50,8 +50,12 @@ class VoiceUI(unittest.IsolatedAsyncioTestCase):
 
         engine = LiaEngine(defer_packs=True)
         self.addCleanup(engine.close)
-        app = Mock(engine=engine, effort=Effort.AUTO, speaker="af_heart",
-                   conversation_id=engine.memory.create_conversation("audio"))
+        app = Mock(
+            engine=engine,
+            effort=Effort.AUTO,
+            speaker="af_heart",
+            conversation_id=engine.memory.create_conversation("audio"),
+        )
         tasks = []
 
         def spawn(fn, *args):
@@ -69,10 +73,14 @@ class VoiceUI(unittest.IsolatedAsyncioTestCase):
 
         async def feed(text, voice):
             x, rate = await asyncio.to_thread(speak, text, voice)
-            samples = np.interp(np.arange(0, len(x), rate / 16000), np.arange(len(x)), x)
-            raw = (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes() + bytes(32000)
+            samples = np.interp(
+                np.arange(0, len(x), rate / 16000), np.arange(len(x)), x
+            )
+            raw = (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes() + bytes(
+                32000
+            )
             for i in range(0, len(raw), 640):
-                await panel.stream(SimpleNamespace(chunk=raw[i:i+640]))
+                await panel.stream(SimpleNamespace(chunk=raw[i : i + 640]))
 
         await feed("What is the capital of France?", "am_michael")
         await asyncio.wait_for(started.wait(), 40)

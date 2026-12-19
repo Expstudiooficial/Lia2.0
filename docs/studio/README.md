@@ -204,3 +204,29 @@ For songs install the music extra as well. Choose a singer and lyrics in Studio 
 ```
 
 Pulse turns Kokoro speech into pitched vocals by stretching each word to a note, adjusting its pitch and adding vibrato. This experimental effect can sound robotic. Try a short refrain with sustained vowels. Put up to 32 short English words after `sing` at the end. The line repeats across available notes and a short score can cut it off. Use `instrumental` to remove vocals.
+
+## Conversation and Studio updates in Alpha 23
+
+Keep related turns in one chat. Try setting a budget, then changing a price.
+
+```text
+I have a budget of $850 for a PC
+The graphics card is $320 and the CPU costs $190
+Actually the CPU is $155
+Can I afford a $350 monitor?
+Show my budget
+```
+
+The corrected total is $475. Checking the monitor leaves the stored amount unchanged. Use `remove CPU` or `clear budget`. Prices use one currency per budget and integer cents. A repeated item name replaces its price. These working notes are session state, so save important totals before restarting.
+
+Try `My tasks are pack lunch, buy tickets and call Jo`, then `done with tickets` or `what's next?`. Ask `Should I learn Python or JavaScript?`, follow with `I want to build websites`, then `show me an example`. The English conversation rules cover specific patterns. Rephrase if a detail gets missed.
+
+Prism can draw layered cliffs and a winding river or a chain of tropical islands. Pulse adds syncopated bossa nova guitar, reggae offbeats and a cinematic arrangement with strings and piano. Use these prompts to reproduce the samples.
+
+```text
+/image canyon dawn 2k seed 75
+/image islands sunset 2k seed 75
+/music bossa 16s wav seed 73 g major
+/music reggae 16s wav seed 73 g major
+/music cinematic 16s wav seed 73 e minor
+```

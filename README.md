@@ -7,7 +7,17 @@ This GPLv3 release contains the engine, a terminal client, 383 starter templates
 [Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.22) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 
-For Sculta modeling see the [native setup](docs/studio/README.md#alpha-21-and-sculta). After installing the creative extras, try `/image jellyfish night 2k seed 3`, `/image pagoda sunset seed 42`, `/image 3d gold metal knot night seed 3` or `/music jazz 18s wav seed 91`. See [Studio](docs/studio/README.md) for all nine music styles, 3D export and multi-step edits.
+For Sculta modeling see the [native setup](docs/studio/README.md#alpha-21-and-sculta). After installing the creative extras, try `/image jellyfish night 2k seed 3`, `/image pagoda sunset seed 42`, `/image 3d gold metal knot night seed 3` or `/music jazz 18s wav seed 91`. See [Studio](docs/studio/README.md) for all twelve music styles, 3D export and multi-step edits.
+
+## What's new in Alpha 23
+
+LIA can track an itemized budget, compare options, revise a checklist and follow some learning plans across messages. [Try these multi-turn prompts](docs/studio/README.md#conversation-and-studio-updates-in-alpha-23). These English rules keep working state in the current chat session.
+
+| Canyon at dawn | Islands at sunset |
+| --- | --- |
+| ![River winding between mesas](docs/studio/samples/canyon.jpg) | ![Palm trees at sunset](docs/studio/samples/islands.jpg) |
+
+Hear three new Pulse arrangements using seed 73 — [bossa nova](docs/studio/samples/bossa.mp3), [reggae](docs/studio/samples/reggae.mp3) and [cinematic](docs/studio/samples/cinematic.mp3).
 
 ## LIA Voice
 
@@ -199,7 +209,7 @@ Durations accept seconds, minutes or a clock value such as `2:30`. A five-minute
 render can take a while. Pulse changes the harmony, dynamics and instrumentation
 across sections and varies timing and tuning within each phrase.
 
-Choose synthwave, lofi, ambient, house, trap, jazz, folk, classical or arcade. Use 1–300 whole seconds,
+Choose synthwave, lofi, ambient, house, trap, jazz, folk, classical, arcade, bossa, reggae or cinematic. Use 1–300 whole seconds,
 60–180 BPM, an optional 32-bit unsigned seed and happy or dark harmony.
 Remix reuses the previous composition settings in the same conversation.
 Variation chooses a new seed. Use /music remix to return after changing topics.

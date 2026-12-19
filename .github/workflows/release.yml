@@ -86,7 +86,7 @@ jobs:
               python -m pip install $wheel
               python -m lia
 
-          For images and music, install "$wheel[images,music]". Try /music voices or /image 3d robot neon square waving seed 71. Lead voices synthesize short syllables and a limited vocabulary.
+          For images and music, install "$wheel[images,music]". Try /music voices or /image 3d robot neon square waving seed 71. For Kokoro vocals, run python -m lia.voice_pack on x64 Linux or Windows. Try /music bossa 16s wav singer af_heart sing follow the river. New scenes include /image islands sunset 2k and /image canyon dawn 2k.
 
           Extract Studio-projects.zip and run \`python -m lia.projects lofi.json\` to recreate Harbor. Try /image template character/fox/crown square night seed 7. See the [guide and limitations](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/studio/README.md).
 

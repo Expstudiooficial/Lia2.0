@@ -20,6 +20,9 @@ from .instruments import EDIT, arrange, layers, timbre
 from .bands import LEAD, CHANGES, play
 
 TEMPO = {
+    "bossa": 104,
+    "reggae": 78,
+    "cinematic": 84,
     "jazz": 128,
     "folk": 86,
     "arcade": 152,
@@ -32,7 +35,7 @@ TEMPO = {
 }
 HELP = (
     "Try /music synthwave 20s 110 bpm seed 42. Choose synthwave, lofi, "
-    "house, ambient, jazz, folk, classical, arcade or trap, 1–300 whole seconds (5m max) and 60–180 BPM. "
+    "house, ambient, bossa, reggae, cinematic, jazz, folk, classical, arcade or trap, 1–300 whole seconds (5m max) and 60–180 BPM. "
     "Add piano, guitar, marimba, choir, strings, flute or bells. Use /music remix faster, /music remix no drums or /music variation."
 )
 RATE = 44100
@@ -233,7 +236,7 @@ def parse(text, last=None):
         r"\b(?:not|never|don't|how to|that plays|that makes)\b", q
     ):
         return None
-    if re.search(r"\b(?:rock|metal|country|reggae)\b", q):
+    if re.search(r"\b(?:rock|metal|country)\b", q):
         raise ValueError(HELP)
     edit = bool(
         re.fullmatch(EDIT, q)
