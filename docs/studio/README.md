@@ -230,3 +230,7 @@ Prism can draw layered cliffs and a winding river or a chain of tropical islands
 /music reggae 16s wav seed 73 g major
 /music cinematic 16s wav seed 73 e minor
 ```
+
+### Alpha 24 speech and follow-ups
+
+Prices can use spoken numbers. Try “I have nine hundred dollars to spend on a PC”, “the GPU costs three hundred and fifty dollars”, then “show my budget”. You can also say “My train leaves in one hour and twenty minutes”, wait for the travel question, then say “twenty-five minutes”. Times are relative to the original message. This is arithmetic, with no live transit lookup, countdown or reminder.

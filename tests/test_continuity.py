@@ -93,3 +93,27 @@ class ContinuityTests(unittest.TestCase):
             self.assertIn("seed 91", soundtrack(spec))
             with tempfile.TemporaryDirectory() as path:
                 self.assertEqual(load(save(spec, Path(path) / "art.png")), spec)
+
+    def test_spoken_budget(self):
+        self.ask("I have nine hundred dollars to spend on a PC")
+        self.assertIn("$550", self.ask("the GPU costs three hundred and fifty dollars"))
+        self.assertIn("$50", self.ask("Can I afford a five hundred dollar screen?"))
+        self.assertIn("$550", self.ask("show my budget"))
+
+    def test_multiturn_travel(self):
+        self.assertIn(
+            "How long", self.ask("My train leaves in one hour and twenty minutes")
+        )
+        self.assertIn("55 minutes", self.ask("twenty-five minutes"))
+        self.assertIn("45 minutes", self.ask("what if I need ten minutes extra?"))
+        self.assertIn(
+            "65 minutes",
+            self.ask("I have a meeting in two hours and it's a 55-minute drive"),
+        )
+
+    def test_reports(self):
+        self.ask("Should I learn Python or JavaScript?")
+        self.ask("I want to automate reports")
+        code = self.ask("yes please").split("```python")[1].split("```")[0]
+        self.assertIn("csv.DictReader", code)
+        compile(code, "report.py", "exec")

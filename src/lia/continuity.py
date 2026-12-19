@@ -18,6 +18,13 @@ def money(q, state):
         + r"(?: for (.{1,60}))?",
         q,
     )
+    if not budget:
+        budget = re.fullmatch(
+            r"(?:i have|i've got|i can use) "
+            + PRICE
+            + r" (?:to spend|available|set aside)(?: (?:on|for) (.{1,60}))?",
+            q,
+        )
     if budget:
         symbol, value, title = budget.groups()
         if title or state.get("currency") != symbol:
@@ -319,6 +326,11 @@ def coach(q, s):
             pick = next((x for x in ("piano", "python") if x in choices), None)
         if pick:
             s["chosen"] = pick
+            s["reports"] = pick == "python" and any(
+                term in q for term in ("automate", "report", "data analysis")
+            )
+            if s["reports"]:
+                return "I'd start with Python. Try totaling a column from a CSV report, then check it against a few rows by hand. Want a small example?"
             if s.get("game"):
                 return f"Let's make a {pick} guessing game. Pick a secret number from 1 to 20, compare each guess and show Higher or Lower. Want the code?"
             return f"I'd start with {pick} because {SKILLS[pick][1]}. First, {SKILLS[pick][0]}."
@@ -346,12 +358,26 @@ def coach(q, s):
         ):
             return f"Try {s.get('minutes',15)} minutes a day. Days 1–2: {task}. Days 3–4: repeat from memory and isolate the hardest step. Days 5–6: change one detail and try again. Day 7: compare today's attempt with day one."
         if chosen in EXAMPLES and (
-            (s.get("game") and q in ("yes", "yes please", "sure", "ok", "yeah"))
+            (
+                (s.get("game") or s.get("reports"))
+                and q in ("yes", "yes please", "sure", "ok", "yeah")
+            )
             or re.fullmatch(
                 r"(?:can you |could you )?(?:show|give|write)(?: me)? (?:the |a |an )?(?:small |simple )?(?:example|code)(?: please)?",
                 q,
             )
         ):
+            if s.get("reports") and chosen == "python":
+                return """This Python example totals the amount column. The sample should print 27.75.
+```python
+import csv
+from decimal import Decimal
+from io import StringIO
+
+report = StringIO("item,amount\\nPaper,12.50\\nInk,15.25\\n")
+rows = csv.DictReader(report)
+print(sum(Decimal(row["amount"]) for row in rows))
+```"""
             if s.get("game") and chosen == "javascript":
                 return """Save as game.html, then open it in a browser. Reload to play again.
 ```html
@@ -394,6 +420,11 @@ def follow(message, context):
         return reply("I cleared our working plan in this chat.")
     if data.get("tasks") and data.get("budget") and q == "what's left":
         return reply("Do you mean the remaining tasks or the remaining budget?")
+    if re.search(
+        r"\b(?:hours?|minutes?|dollars?|euros?|pounds?|spend|budget|costs?|paid|afford|travel|flight|meeting|bus|train|class|appointment)\b|\d(?:hrs?|mins?)\b",
+        q,
+    ):
+        q = normalize_units(q)
     if data.get("coach") and context.get("last_intent") == "continuity":
         free = re.fullmatch(
             r"(?:i (?:can spare|have|only have|can do) |about )?(half an hour|an hour|a quarter of an hour|\d{1,3} (?:hours?|minutes?|mins?))(?: every (?:morning|evening|day)| daily| a day| each day)?",
@@ -458,33 +489,115 @@ def follow(message, context):
         return reply(
             f"Yes, your {data['win']}! I can follow what you've told me in this chat."
         )
-    travel = re.fullmatch(
-        r"i have (\d{1,3}) (hours?|minutes?) until my (train|flight|bus|appointment|class|meeting) and it takes (\d{1,3}) (hours?|minutes?) to get there",
+    answer = travel_plan(q, data)
+    if answer:
+        return reply(answer)
+
+
+def normalize_units(q):
+    """Normalize money and elapsed time only when a unit anchors the number."""
+    from .language import replace_english_number_words
+
+    q = re.sub(r"\b(?:half an hour|half (?:an? )?hr)\b", "30 minutes", q)
+    q = re.sub(r"\b(?:a quarter of an hour|quarter hour)\b", "15 minutes", q)
+    q = re.sub(r"\b(?:an hour|one hour) and a half\b", "90 minutes", q)
+    q = re.sub(r"\ban hour\b", "1 hour", q)
+    q = re.sub(r"\b(\d+)[ -]?(?:mins?|minutes?)\b", r"\1 minutes", q)
+    q = re.sub(r"\b(\d+)[ -]?(?:hrs?|hours?)\b", r"\1 hours", q)
+    units = r"(?:hours?|minutes?|dollars?|euros?|pounds?)"
+
+    def words(m):
+        original = m[1].split()
+        for i in range(len(original)):
+            v = replace_english_number_words(" ".join(original[i:]).replace("-", " "))
+            if v.isdigit() and original[i] != "and":
+                return " ".join(original[:i] + [v])
+        return m[1]
+
+    q = re.sub(r"\b([a-z-]+(?: [a-z-]+){0,5})(?= " + units + r"\b)", words, q)
+
+    def together(m):
+        return str(60 * int(m[1]) + int(m[2])) + " minutes"
+
+    q = re.sub(r"\b(\d{1,2}) hours? (?:and )?(\d{1,2}) minutes?\b", together, q)
+    return re.sub(
+        r"(?<![.$€£\d])(\d{1,8}(?:\.\d{1,2})?) (dollar|euro|pound)s?\b",
+        lambda m: {"dollar": "$", "euro": "€", "pound": "£"}[m[2]] + m[1],
         q,
     )
-    if travel:
-        data["travel"] = (
-            int(travel[1]) * (60 if travel[2].startswith("hour") else 1),
-            int(travel[4]) * (60 if travel[5].startswith("hour") else 1),
-            travel[3],
-        )
-    if data.get("travel") and (
-        travel
-        or q
-        in ("when should i leave", "how much time do i have", "when do i need to leave")
-        or re.fullmatch(r"what if i need \d{1,3} minutes? extra", q)
+
+
+def travel_plan(q, data):
+    if not re.search(
+        r"\b(?:train|flight|bus|appointment|class|meeting|minutes?|hours?|leave|how much time)\b",
+        q,
     ):
-        remaining, trip, event = data["travel"]
-        buffer = int(q.split()[4]) if q.startswith("what if") else 0
-        spare = remaining - trip - buffer
-        return reply(
-            f"From the time you gave, {remaining} − {trip} − {buffer} = {spare} minutes. "
-            + (
-                f"Leave within {spare} minutes for your {event}. Allow extra time for delays or check-in."
-                if spare >= 0
-                else f"You'd be {-spare} minutes short even if you leave immediately."
-            )
-        )
+        return
+    event = r"(train|flight|bus|appointment|class|meeting)"
+    duration = r"(\d{1,3}) (hours?|minutes?)"
+    q = re.sub(
+        r"\b(?:my |i have (?:an? |my ))"
+        + event
+        + r" (?:starts |leaves |is )?in "
+        + duration,
+        r"i have \2 \3 until my \1",
+        q,
+    )
+    q = re.sub(
+        r"(?:it's |it is )?(?:a |an )?" + duration + r" (?:drive|walk|ride|commute)$",
+        r"it takes \1 \2 to get there",
+        q,
+    )
+    q = q.replace(", and ", " and ")
+
+    def minutes(n, unit):
+        return int(n) * (60 if unit.startswith("hour") else 1)
+
+    start = re.fullmatch(
+        r"i have "
+        + duration
+        + r" (?:until|before) my "
+        + event
+        + r"(?:(?: and |, |\. )(.+))?",
+        q,
+    )
+    if start:
+        deadline = minutes(start[1], start[2])
+        data["travel"] = (deadline, None, start[3])
+        if not start[4]:
+            return f"How long will it take you to get to your {start[3]}?"
+        q = start[4]
+    if not data.get("travel"):
+        return
+    deadline, trip, kind = data["travel"]
+    leg = re.fullmatch(
+        r"(?:actually |about )?(?:it takes |it'll take |i need )?"
+        + duration
+        + r"(?: to get there| to get to the station)?",
+        q,
+    )
+    if leg and (trip is None or q.startswith(("it takes", "it'll take", "actually"))):
+        trip = minutes(leg[1], leg[2])
+        data["travel"] = (deadline, trip, kind)
+    elif start and not leg:
+        return "How long is the trip? Please give the time in minutes or hours."
+    elif q not in (
+        "when should i leave",
+        "how much time do i have",
+        "when do i need to leave",
+        "when should i go",
+    ) and not re.fullmatch(r"what if i need \d{1,3} minutes? extra", q):
+        return
+    if trip is None:
+        return f"How long is the journey to your {kind}?"
+    buffer = int(q.split()[4]) if q.startswith("what if") else 0
+    spare = deadline - trip - buffer
+    formula = f"{deadline} − {trip}" + (f" − {buffer}" if buffer else "")
+    return f"From the time you gave, {formula} = {spare} minutes. " + (
+        f"Leave within {spare} minutes for your {kind}. Allow extra time for delays or check-in."
+        if spare >= 0
+        else f"You'd be {-spare} minutes short even if you leave immediately."
+    )
 
 
 def learning(q, s):
@@ -511,7 +624,7 @@ def learning(q, s):
         if duration and 3 <= int(duration[1]) <= 240:
             n = int(duration[1])
             k = max(1, n // 5)
-            return f"For {s['subject']}, spend {k} minutes studying a worked example, {n-2*k} reproducing it from memory and {k} comparing the two. Start tomorrow with the first difference you spot."
+            return f"For {n} minutes of {s['subject']}, spend {k} minutes studying a worked example, {n-2*k} reproducing it from memory and {k} comparing the two. Start tomorrow with the first difference you spot."
 
 
 def checklist(q, data):
