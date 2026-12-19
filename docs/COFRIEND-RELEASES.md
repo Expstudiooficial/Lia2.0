@@ -14,7 +14,7 @@ The public repository contains both the small engine distribution and the comple
 
 ## Build and publish on GitHub
 
-A maintainer can dispatch **Build Cofriend 1.4.0** on main. Choose both or one platform. Standard Windows and Ubuntu runners package the app. The workflow launches the Windows executable, checks responsiveness and packages its complete directory. For Android it validates ZIP integrity, manifest presence and APK signature. Successful packages get separate releases and SHA-256 files. Existing releases are never overwritten. Bump version names, tags and build numbers before shipping a new version.
+A maintainer can dispatch **Build Cofriend 1.4.2** on main. Choose both or one platform. Standard Windows and Ubuntu runners package the app. The workflow launches the Windows executable, checks responsiveness and packages its complete directory. For Android it validates ZIP integrity, manifest presence and APK signature. Successful packages get separate releases and SHA-256 files. Existing releases are never overwritten. Bump version names, tags and build numbers before shipping a new version.
 
 For an Android startup check dispatch **Verify public Cofriend APK** with the numeric build run ID. It installs the matching artifact on a clean emulator and checks the foreground activity. This is separate from APK integrity and does not exercise every feature.
 
@@ -53,4 +53,15 @@ After staging the Python app, install its dependencies and run `python -m lia.vo
 ```text
 edee2fd6ad430544bb658652d5a8c6d9213a620d021c9f4e132b9ac1db22bc9f  cofriend-1.4.0-android.apk
 35eb17fc6cf071e80d3e3a21f0e9510ac97775044f77c3fec138835f72f564c2  cofriend-1.4.0-windows.zip
+```
+
+## Cofriend 1.4.2
+
+[Native build](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50546410375) · [Android launch](https://github.com/Expstudiooficial/Lia2.0/actions/runs/50548349999)
+
+The 1.4.1 builds completed but tag creation failed. The published 1.4.2 packages include the subsequent spoken amount and travel changes. Windows passed its window check. Android stayed in the foreground for six consecutive emulator samples. These checks cover launch only.
+
+```text
+3ddb96d0ea2a02c214f249cf58c1b8a67b6777493e16caf6dd4cfbfcd0865b14  cofriend-1.4.2-android.apk
+b31f83d59c38f1a2da0115664fd8282ca950eb7678f0f3765035eff2f6f82411  cofriend-1.4.2-windows.zip
 ```
