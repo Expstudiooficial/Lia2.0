@@ -296,21 +296,29 @@ def solve(q, prior, state, turn, kb):
 
 
 def route(message, context, turn, kb, memory, cid):
-    if (
-        not message.strip()
-        or message.lstrip().startswith("/")
-        or len(message) > 6000
-        or "```" in message
-    ):
+    if not message.strip() or message.lstrip().startswith("/") or len(message) > 65000:
         return
-    q = clean(message, turn)
-    q, style = directives(q)
-    if not q:
-        return
-    turn.select(complexity(q))
     previous = context.get("reasoning_state", {})
     state = {}
-    answer = solve(q, previous, state, turn, kb)
+    from .diagnostics import review
+
+    answer = review(message, previous, state, turn)
+    if answer:
+        q = "Python snippet"
+        style = Format()
+    else:
+        if len(message) > 6000 or "```" in message:
+            return
+        q = clean(message, turn)
+        q, style = directives(q)
+        if not q:
+            return
+        turn.select(complexity(q))
+        from .sequence_program import sequence_request
+
+        answer = sequence_request(message, q, previous, state, turn) or solve(
+            q, previous, state, turn, kb
+        )
     answers = [answer] if answer else []
     if not answers:
         plan = parts(q)
