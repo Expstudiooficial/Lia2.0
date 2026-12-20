@@ -7013,6 +7013,12 @@ class LiaEngine:
                 f"min={_polished.minimum_seconds:.0f}s")
             if _polished.honest_unknown:
                 confidence = min(confidence, 0.4)
+        from .discourse import recovery
+        revised = recovery(message, text, lang, self._context) if store_as is None or store_as == message else None
+        if revised:
+            text = revised
+            confidence = min(confidence, .3)
+            trace.append("Replaced unsupported answer with a context question")
         _topics = list(self._context.get("last_topics", []))
         if _real_topic and (not _topics
                             or _topics[-1] != _real_topic):
@@ -7020,6 +7026,7 @@ class LiaEngine:
         self._context = {
             "last_intent": intent.name,
             "frames": self._context.get("frames", {}),
+            "checkpoints": self._context.get("checkpoints", {}),
             "dialogue": dialogue,
             **{k:self._context[k] for k in ("counts","count_subject","count_proof","count_pending","music_undo","music_redo","image_undo","image_redo") if k in self._context},
             "events": self._context.get("events"),

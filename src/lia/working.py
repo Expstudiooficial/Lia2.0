@@ -7,7 +7,7 @@ import json
 FIELDS = frozenset("""
     last_intent last_language last_topic last_topics last_text last_user_text
     last_reply last_uncertain notes places last_place last_note counts count_subject
-    count_pending count_proof frames reasoning_state
+    count_pending count_proof frames reasoning_state checkpoints
 """.split())
 MAX_SIZE = 98_304
 
@@ -64,7 +64,14 @@ def restore(text):
         data = _decode(json.loads(text))
         if not isinstance(data, dict) or not set(data) <= FIELDS:
             return {}
-        for key in ("notes", "places", "counts", "frames", "reasoning_state"):
+        for key in (
+            "notes",
+            "places",
+            "counts",
+            "frames",
+            "reasoning_state",
+            "checkpoints",
+        ):
             if not isinstance(data.get(key, {}), dict):
                 return {}
         return data

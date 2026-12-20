@@ -301,6 +301,7 @@ def route(message, context, turn, kb, memory, cid):
     previous = context.get("reasoning_state", {})
     state = {}
     from .diagnostics import review
+    from .discourse import prior_help, resume, correct, checkpoint, everyday
 
     answer = review(message, previous, state, turn)
     if answer:
@@ -316,10 +317,53 @@ def route(message, context, turn, kb, memory, cid):
         turn.select(complexity(q))
         from .sequence_program import sequence_request
 
-        answer = sequence_request(message, q, previous, state, turn) or solve(
-            q, previous, state, turn, kb
+        restart = resume(q, context, turn)
+        if isinstance(restart, Answer):
+            return restart
+        if restart:
+            previous, topic, q = restart
+            if not q:
+                context["reasoning_state"] = previous
+                return Answer(
+                    f"We were working on “{previous['request'][:145]}”. What would you like to change?",
+                    "resume",
+                    0.9,
+                )
+        revision = correct(q, previous)
+        if isinstance(revision, Answer):
+            return revision
+        if revision:
+            q = revision
+            turn.event("revise", "Recomputing the revised request")
+        # Language supplied a correction or critique. Preserve the active subject for the next turn.
+        helper = prior_help(q, context, turn, memory, cid)
+        if helper:
+            return helper
+        answer = (
+            sequence_request(message, q, previous, state, turn)
+            or solve(q, previous, state, turn, kb)
+            or everyday(q, previous, state, turn)
         )
     answers = [answer] if answer else []
+    # An explicit task edit, concrete choice or ongoing job dialogue has a
+    # more specific interpretation than the general tone of the sentence.
+    specific = (
+        context.get("frames", {}).get("tasks")
+        and re.match(r"^(?:i |we )?(?:finished|completed|done|add|remove|undo)", q)
+        or re.search(r"\b(?:torn|deciding|choose|decide) between\b", q)
+        or (
+            context.get("dialogue") in ("new_job", "job_belonging")
+            and re.search(
+                r"\b(?:fit in|belong|colleague|friend|job|start|worried|nervous)\b", q
+            )
+        )
+    )
+    if not answers and not specific:
+        from .rapport import social
+
+        reply = social(message, previous, state, turn)
+        if reply:
+            answers = [reply]
     if not answers:
         plan = parts(q)
         if not 2 <= len(plan) <= 8:
@@ -339,6 +383,7 @@ def route(message, context, turn, kb, memory, cid):
     state["evidence"] = list(evidence)
     state["intent"] = answers[-1].intent
     state["request"] = q[:1800]
+    checkpoint(context, state)
     context["reasoning_state"] = state
     return Answer(
         result,
