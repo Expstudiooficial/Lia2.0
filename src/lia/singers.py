@@ -60,7 +60,7 @@ def select(q,style,seed,previous,syllables):
     if gender or re.search(r"\b(?:singer|vocals?|singing|voice)\b",q) or (line and not previous):
         pool = (FEMALE if gender[1]=="female" else MALE) if gender else VOICES
         # Favour lighter registers for dance and lower ones for slower tracks.
-        target = {"bossa":2,"reggae":2,"cinematic":1,"house":4,"ambient":1,"lofi":2,"trap":0,"synthwave":3,"jazz":2,"classical":1,"folk":2,"arcade":4}[style]
+        target = {"bossa":2,"reggae":2,"cinematic":1,"house":4,"ambient":1,"lofi":2,"trap":0,"synthwave":3,"jazz":2,"classical":1,"folk":2,"arcade":4,"pop":3,"metal":0,"rock":3,"soul":1,"dnb":4}.get(style,2)
         choices = [name for name in pool if abs(VOICES.index(name)%6-target)<=1]
         return random.Random(seed+39).choice(choices),syllables
     return previous,syllables

@@ -129,7 +129,21 @@ def cover_for(song):
                 "trap": ["desert", "city"],
                 "ambient": ["mountains", "forest", "ocean"],
                 "synthwave": ["city", "mountains"],
-            }[song.style]
+                "rock": ["canyon", "mountains", "city"],
+                "metal": ["knot", "canyon"],
+                "country": ["desert", "mountains"],
+                "orchestral": ["forest", "mountains"],
+                "electronic": ["coil", "city"],
+                "disco": ["city", "ocean"],
+                "techno": ["knot", "city"],
+                "chamber": ["pagoda", "forest"],
+                "acoustic": ["forest", "islands"],
+                "waltz": ["pagoda", "city"],
+                "dnb": ["knot", "city"],
+            }.get(
+                song.style,
+                ["city", "forest", "mountains", "islands", "canyon", "ocean"],
+            )
         )
     palette = next((k for k in catalog["palettes"] if k in words), None)
     palette = palette or (
@@ -140,6 +154,21 @@ def cover_for(song):
     weather = "clear"
     if scene not in FIGURES and scene not in catalog["photos"]:
         weather = next((k for k in ("rain", "snow", "aurora") if k in words), "clear")
+    if song.theme and song.arranger >= 2:
+        from .composition import _objects
+
+        if list(_objects(song.theme)):
+            try:
+                art = plan(
+                    f"/image {song.theme} {palette} wide seed {song.seed}",
+                    catalog,
+                    None,
+                    None,
+                )
+                if art and art[0].layers:
+                    return art[0]
+            except ValueError:
+                pass
     return Picture(scene, palette, "wide", song.seed, weather)
 
 

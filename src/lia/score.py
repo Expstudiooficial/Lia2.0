@@ -5,7 +5,18 @@ import re
 import struct
 from .instruments import ALIASES
 
-DRUMS = {"kick": 36, "hat": 42, "snare": 38}
+DRUMS = {
+    "kick": 36,
+    "hat": 42,
+    "snare": 38,
+    "clap": 39,
+    "ride": 51,
+    "rim": 37,
+    "shaker": 70,
+    "crash": 49,
+    "tom": 45,
+    "pedal": 44,
+}
 PROGRAM = {
     "lead": 81,
     "pad": 89,
@@ -21,8 +32,35 @@ PROGRAM = {
     "synth": 80,
 }
 TRACKS = tuple(PROGRAM) + ("drums", "counter")
-PROGRAM.update(chip=80,upright=32)
-SECTIONS = ("intro", "verse", "chorus", "bridge", "outro")
+PROGRAM.update(
+    chip=80,
+    upright=32,
+    drive=30,
+    clean=27,
+    steel=26,
+    brass=61,
+    organ=17,
+    reed=66,
+    rhodes=4,
+    glass=10,
+    fm=87,
+    saw=82,
+    cello=42,
+    slap=36,
+    sub=38,
+    reese=39,
+    electricbass=34,
+)
+SECTIONS = (
+    "intro",
+    "verse",
+    "chorus",
+    "bridge",
+    "outro",
+    "breakdown",
+    "instrumental",
+    "drop",
+)
 
 
 @dataclass(frozen=True)
@@ -39,6 +77,10 @@ class Note:
 
 
 def section(song, bar):
+    if song.arranger >= 2:
+        from .genres import region
+
+        return region(song, bar)
     seconds = bar * 60 / song.bpm
     if song.outro and seconds >= song.seconds - song.outro:
         return "outro"
@@ -83,7 +125,10 @@ def revise(q, song):
         "boost the chorus",
     ):
         return replace(song, lift=True)
-    m = re.fullmatch(r"regenerate (?:the )?(intro|verse|chorus|bridge|outro)", q)
+    m = re.fullmatch(
+        r"regenerate (?:the )?(intro|verse|chorus|bridge|outro|instrumental|breakdown|drop)",
+        q,
+    )
     if m:
         versions = dict(song.versions)
         versions[m[1]] = versions.get(m[1], 0) + 1
@@ -127,6 +172,8 @@ def revise(q, song):
         return replace(
             song,
             gains=(),
+            levels=(),
+            width=100,
             solo="",
             muted=(),
             swaps=(),
@@ -157,10 +204,17 @@ def midi(song, events):
         return tag + struct.pack(">I", len(data)) + data
 
     tempo = round(60000000 / song.bpm)
+    from .genres import GENRES
+
+    meter = GENRES[song.style].meter if song.arranger >= 2 else 4
     tracks = [
         chunk(
             b"MTrk",
-            b"\x00\xff\x51\x03" + tempo.to_bytes(3, "big") + b"\x00\xff\x2f\x00",
+            b"\x00\xff\x51\x03"
+            + tempo.to_bytes(3, "big")
+            + bytes((0, 255, 88, 4, meter, 2, 24, 8))
+            + vlq(round(song.seconds * 480 * song.bpm / 60))
+            + b"\xff\x2f\x00",
         )
     ]
     for j, name in enumerate(TRACKS):

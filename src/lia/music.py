@@ -19,24 +19,14 @@ from .instruments import EDIT, arrange, layers, timbre
 
 from .bands import LEAD, CHANGES, play
 
-TEMPO = {
-    "bossa": 104,
-    "reggae": 78,
-    "cinematic": 84,
-    "jazz": 128,
-    "folk": 86,
-    "arcade": 152,
-    "classical": 76,
-    "synthwave": 108,
-    "lofi": 82,
-    "house": 124,
-    "ambient": 72,
-    "trap": 144,
-}
+from .genres import GENRES, TEMPO, ALIASES as STYLE_NAMES, SILENT_DRUMS
+
 HELP = (
-    "Try /music synthwave 20s 110 bpm seed 42. Choose synthwave, lofi, "
-    "house, ambient, bossa, reggae, cinematic, jazz, folk, classical, arcade or trap, 1–300 whole seconds (5m max) and 60–180 BPM. "
-    "Add piano, guitar, marimba, choir, strings, flute or bells. Use /music remix faster, /music remix no drums or /music variation."
+    "Try /music rock 20s 115 bpm seed 42. Choose "
+    + ", ".join(GENRES)
+    + ". Use 1–300 whole seconds (5m max) and 60–180 BPM. "
+    "Add piano, guitar, marimba, choir, strings, flute or bells. "
+    "Try /music remix faster, make the drums softer, or /music variation."
 )
 RATE = 44100
 NOTES = {
@@ -78,10 +68,55 @@ class Song:
     reverb: int = 50
     compression: int = 50
     treble: int = 50
+    arranger: int = 2
+    energy: int = 50
+    levels: tuple = ()
+    harmonies: bool = False
+    spans: tuple = ()
+    width: int = 100
+    swing: int = -1
 
     def __post_init__(self):
         if (
-            not 0 <= self.outro < self.seconds
+            type(self.arranger) is not int
+            or self.arranger not in (1, 2)
+            or (
+                self.arranger == 1
+                and self.style
+                not in (
+                    "bossa",
+                    "reggae",
+                    "cinematic",
+                    "jazz",
+                    "folk",
+                    "arcade",
+                    "classical",
+                    "synthwave",
+                    "lofi",
+                    "house",
+                    "ambient",
+                    "trap",
+                )
+            )
+            or type(self.energy) is not int
+            or not 0 <= self.energy <= 100
+            or type(self.swing) is not int
+            or not -1 <= self.swing <= 100
+            or type(self.width) is not int
+            or not 0 <= self.width <= 180
+            or type(self.harmonies) is not bool
+            or len(self.form) > 48
+            or (
+                self.spans
+                and (
+                    len(self.spans) != len(self.form)
+                    or any(
+                        type(x) not in (int, float) or not 0 < x <= 900
+                        for x in self.spans
+                    )
+                )
+            )
+            or not 0 <= self.outro < self.seconds
             or any(k not in SECTIONS for k in self.form)
             or self.output not in ("mp4", "wav")
             or (self.key and self.key not in NOTES)
@@ -128,13 +163,16 @@ def duration(q, default):
 
 def parse(text, last=None):
     q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?")).replace("lo-fi", "lofi")
+    if last:
+        from .song_edit import change
+
+        edited = change(q, last)
+        if edited is not None:
+            return edited
+    # Aliases apply to genre words, never to the lyric or illustration brief.
     q = re.sub(
-        r"\b(chiptune|8-bit|8bit|fingerstyle|orchestral|swing)\b",
-        lambda m: {
-            "fingerstyle": "folk",
-            "orchestral": "classical",
-            "swing": "jazz",
-        }.get(m[0], "arcade"),
+        r"\b(?:" + "|".join(re.escape(k) for k in STYLE_NAMES) + r")\b",
+        lambda m: STYLE_NAMES[m[0]],
         q,
     )
     if last:
@@ -236,8 +274,6 @@ def parse(text, last=None):
         r"\b(?:not|never|don't|how to|that plays|that makes)\b", q
     ):
         return None
-    if re.search(r"\b(?:rock|metal|country)\b", q):
-        raise ValueError(HELP)
     edit = bool(
         re.fullmatch(EDIT, q)
         or re.match(r"(remix|variation|make it|remove the drums)\b", q)
@@ -245,7 +281,9 @@ def parse(text, last=None):
     if edit and not last:
         raise ValueError("Create a track in this chat first. " + HELP)
     base = last if edit else Song("synthwave", 20, 108, secrets.randbits(32))
-    style = next((s for s in TEMPO if re.search(rf"\b{s}\b", q)), None)
+    brief = re.split(r"\b(?:about|sing|lyrics)\b", q, 1)[0]
+    style_match = re.search(r"\b(" + "|".join(GENRES) + r")\b", brief)
+    style = style_match[1] if style_match else None
     if not style and not edit:
         # Use the brief before "about" to avoid confusing subject with style.
         brief = q.partition(" about ")[0]
@@ -277,11 +315,7 @@ def parse(text, last=None):
 
     tempo = base.bpm if style == base.style else TEMPO[style]
     tempo += 12 if "faster" in q else -12 if "slower" in q else 0
-    drums = (
-        base.drums
-        if style == base.style
-        else style not in ("ambient", "classical", "folk")
-    )
+    drums = base.drums if style == base.style else style not in SILENT_DRUMS
     layer_text = re.sub(
         r"\b(?:male |female )?(?:voice|singer|vocals?|singing)\b", "", q
     )
@@ -290,7 +324,32 @@ def parse(text, last=None):
     dark = (
         False
         if re.search("bright|happy|uplifting", q)
-        else True if "dark" in q else base.dark
+        else (
+            True
+            if re.search(r"\b(dark|moody|sad|minor|melancholy)\b", brief)
+            else (
+                base.dark
+                if edit
+                else style
+                in {
+                    "lofi",
+                    "synthwave",
+                    "rock",
+                    "cinematic",
+                    "metal",
+                    "experimental",
+                    "dnb",
+                    "ambient",
+                    "hiphop",
+                    "trap",
+                    "techno",
+                    "dubstep",
+                    "house",
+                    "electronic",
+                    "trance",
+                }
+            )
+        )
     )
     formats = set(re.findall(r"\b(?:wav|mp4)\b", q))
     if len(formats) > 1:
@@ -304,7 +363,21 @@ def parse(text, last=None):
         r"\babout ([a-z -]{1,60}?)(?= (?:with|seed|singer|voice|sing|lyrics|wav|mp4|\d)|$)",
         q,
     )
-    form = tuple(re.findall(r"\b(intro|verse|chorus|bridge|outro)\b", q))
+    form = tuple(re.findall(r"\b(" + "|".join(SECTIONS) + r")\b", brief))
+    if form == ("instrumental",):
+        form = ()
+    energy = number(
+        r"\benergy (\d+)",
+        (
+            79
+            if re.search(r"\b(energetic|powerful|intense|aggressive)\b", brief)
+            else (
+                25
+                if re.search(r"\b(calm|soft|gentle|relaxing|quiet)\b", brief)
+                else base.energy
+            )
+        ),
+    )
     return replace(
         base,
         style=style,
@@ -320,11 +393,21 @@ def parse(text, last=None):
         syllables=syllables,
         theme=theme[1] if theme else base.theme,
         form=form or base.form,
+        spans=() if form else base.spans,
+        energy=energy,
+        swing=number(r"\bswing (\d+)", base.swing),
+        harmonies=base.harmonies
+        or bool(re.search(r"\b(?:harmony vocals|harmonies|backing vocals)\b", brief)),
+        arranger=base.arranger if style == base.style else 2,
     )
 
 
 def score(song):
     """Plan phrasing and performance before allocating PCM."""
+    if song.arranger >= 2:
+        from .arranger import arrange_song
+
+        return arrange_song(song)
     events = []
     rng = random.Random(song.seed)
     beat = 60 / song.bpm
@@ -595,6 +678,8 @@ def compose(song, events=None, cancel=None):
 
     if events is None:
         events = score(song)
+    from .orchestra import KINDS, voice
+
     noise = np.random.default_rng(song.seed)
     beat = 60 / song.bpm
     n = RATE * song.seconds
@@ -607,7 +692,9 @@ def compose(song, events=None, cancel=None):
         i = int(e.start * RATE)
         t = np.arange(min(n - i, int(length * RATE))) / RATE
         p = 2 * np.pi * 440 * 2 ** ((pitch - 69) / 12) * t
-        if kind == "singer":
+        if kind in KINDS:
+            x = voice(kind, t, p, 440 * 2 ** ((pitch - 69) / 12), noise, length)
+        elif kind == "singer":
             x = sing(song.singer, e.lyric, t, 440 * 2 ** ((pitch - 69) / 12), length)
         elif kind in (
             "strings",
@@ -676,6 +763,12 @@ def compose(song, events=None, cancel=None):
         (0.75, 0.13),
         (1.5, 0.06),
     ):
+        if song.arranger >= 2:
+            gain *= (
+                GENRES[song.style].room / 50
+                if delay < 0.75
+                else 0.33 + GENRES[song.style].room / 100
+            )
         gain *= (song.delay if delay >= 0.75 else song.reverb) / 50
         offset = int(delay * beat * RATE)
         for stop in range(n, offset, -RATE):
@@ -687,8 +780,13 @@ def compose(song, events=None, cancel=None):
         for i in range(n, 1, -RATE):
             j = max(1, i - RATE)
             mix[j:i] += (song.treble - 50) / 100 * (mix[j:i] - mix[j - 1 : i - 1])
-    mix *= 0.65 + 0.012 * song.compression
-    np.tanh(mix, out=mix)
+    if song.arranger >= 2:
+        from .orchestra import master
+
+        master(mix, song, RATE)
+    else:
+        mix *= 0.65 + 0.012 * song.compression
+        np.tanh(mix, out=mix)
     if not np.isfinite(mix).all() or np.max(mix) < 1e-6:
         raise ValueError("Silent or invalid mix.")
     mix *= 22000 / max(0.01, float(mix.max()), -float(mix.min()))
@@ -744,7 +842,7 @@ def frames(song, samples, poster=None):
             phase = frame / 24 / 60 * song.bpm
             if song.motion:
                 image = np.array(animator.frame(phase))
-            chorus = section(song, int(phase // 4) * 4) == "chorus"
+            chorus = section(song, phase) in ("chorus", "drop")
             zoom = round((8 if chorus else 4) * (1 - math.cos(phase * math.pi / 8)))
             if zoom:
                 image = np.asarray(

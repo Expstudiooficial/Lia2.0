@@ -125,10 +125,11 @@ def load(path):
             raise ValueError
         if d.get("backdrop"):
             d["backdrop"] = picture(d["backdrop"])
-        for k in ("parts", "syllables", "form", "muted"):
+        for k in ("parts", "syllables", "form", "muted", "spans"):
             d[k] = tuple(d.get(k, ()))
-        for k in ("swaps", "versions", "notes", "gains", "motion"):
+        for k in ("swaps", "versions", "notes", "gains", "motion", "levels"):
             d[k] = tuple(tuple(x) for x in d.get(k, ()))
+        d.setdefault("arranger", 1)
         s = Song(**d)
         if (
             s.singer
@@ -163,6 +164,14 @@ def load(path):
                 or not 0 <= amount <= 0.25
                 for t, i, mode, amount in s.motion
             )
+            or any(
+                t not in TRACKS or type(v) is not int or not 0 <= v <= 200
+                for t, v in s.levels
+            )
+            or len(s.levels) > len(TRACKS)
+            or any(t not in TRACKS for t in s.muted)
+            or s.solo
+            and s.solo not in TRACKS
             or len(s.gains) > 100
             or any(
                 a not in TRACKS

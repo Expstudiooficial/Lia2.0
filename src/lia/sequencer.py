@@ -49,7 +49,7 @@ def read_midi(path):
             if now <= start:
                 continue
             if msg.channel == 9:
-                kind = {36: "kick", 35: "kick", 38: "snare", 40: "snare"}.get(
+                kind = {35: "kick", 40: "snare",**{v:k for k,v in DRUMS.items()}}.get(
                     msg.note, "hat"
                 )
                 track = "drums"
@@ -57,7 +57,7 @@ def read_midi(path):
                 kind = next((k for k, v in PROGRAM.items() if v == patch), "piano")
                 if kind == "singer":
                     kind = "choir"
-                track = named.get(msg.channel, kind)
+                track = named.get(msg.channel, kind if kind in TRACKS else "lead")
                 if track == "drums":
                     track = kind
             played.append(
