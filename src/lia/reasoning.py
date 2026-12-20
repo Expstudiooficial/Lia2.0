@@ -1,4 +1,4 @@
-"""Rule-based forward/backward chaining with LOW/MEDIUM/HIGH budgets.
+"""Rule-based forward/backward chaining with adaptive bounded search.
 
 MCC cell: CELL-004 (Reasoning)
 Levels differ measurably: operation budget, time budget, search depth and
@@ -19,6 +19,15 @@ class Effort(Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+    EXTRA_HIGH = "extra_high"
+    ULTRA_HIGH = "ultra_high"
+
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            normalized = "_".join(value.strip().lower().replace("-", " ").split())
+            return next((e for e in cls if e.value == normalized), None)
+        return None
 
 
 @dataclass(frozen=True)
@@ -41,6 +50,12 @@ BUDGETS = {
     Effort.HIGH: Budget(30000, 14, 10.0,
                         ("forward", "backward", "hypotheses",
                          "verify", "alternatives", "contradictions")),
+    Effort.EXTRA_HIGH: Budget(180000, 28, 60.0,
+        ("forward", "backward", "hypotheses", "verify", "alternatives",
+         "contradictions", "cross_check")),
+    Effort.ULTRA_HIGH: Budget(1200000, 64, 300.0,
+        ("forward", "backward", "hypotheses", "verify", "alternatives",
+         "contradictions", "cross_check", "enumerate")),
 }
 
 Triple = tuple[str, str, str]
@@ -208,6 +223,13 @@ class Reasoner:
         if effort == Effort.AUTO:
             effort = Effort.MEDIUM
         base = BUDGETS[effort]
+        from .deliberation import active
+        turn = active.get()
+        if turn and turn.limits != type(turn.limits)():
+            caps = turn.limits
+            return Budget(caps.operations or int(base.max_operations * self.budget_scale),
+                          caps.depth or base.max_depth, caps.seconds or min(600, base.max_seconds * self.budget_scale),
+                          base.strategies)
         if self.budget_scale == 1.0:
             return base
         return Budget(
@@ -224,6 +246,10 @@ class Reasoner:
             return Effort.LOW
         if complexity <= 4:
             return Effort.MEDIUM
+        if complexity >= 26:
+            return Effort.ULTRA_HIGH
+        if complexity >= 14:
+            return Effort.EXTRA_HIGH
         return Effort.HIGH
 
     def resolve(self, effort: Effort, complexity: int = 1) -> Effort:
@@ -233,6 +259,10 @@ class Reasoner:
     def forward_chain(self, effort: Effort = Effort.MEDIUM,
                       goal: Optional[Triple] = None) -> ReasoningResult:
         budget = self._budget(effort)
+        from .deliberation import active
+        turn = active.get()
+        if turn:
+            turn.event("graph", "Forward chaining")
         started = time.monotonic()
         known: dict[Triple, Fact] = {f.triple(): f for f in self.kb.facts}
         # Predicate index: joins touch only relevant facts, so the operation
@@ -295,6 +325,8 @@ class Reasoner:
                                                      for i, value in bound.items())]
                         for triple, fact in candidates:
                             operations += 1
+                            if turn and operations % 128 == 0:
+                                turn.check(timed=turn.limits.seconds is not None)
                             if operations > budget.max_operations or \
                                     time.monotonic() - started > budget.max_seconds:
                                 exhausted = True
@@ -331,6 +363,8 @@ class Reasoner:
             if not new_facts or exhausted:
                 break
 
+        if turn:
+            turn.graph(operations)
         for fact in derived:
             self.kb.add_fact(fact, check=False)
 
@@ -355,9 +389,17 @@ class Reasoner:
         goal: Triple = (normalize_term(subject), normalize_term(predicate),
                         normalize_term(object_))
         trace: list[str] = []
+        from .deliberation import active
+        turn = active.get()
+        if turn:
+            turn.event("graph", "Backward proof search")
         state = {"ops": 0, "exhausted": False, "started": time.monotonic()}
 
         def search(target: Triple, depth: int, visiting: frozenset) -> Optional[float]:
+            if state["exhausted"]:
+                return None
+            if turn:
+                turn.check(timed=turn.limits.seconds is not None)
             if target in visiting:  # cycle
                 trace.append(f"cycle detected at {target}, branch pruned")
                 return None
@@ -394,6 +436,11 @@ class Reasoner:
                             obj = bound.get(premise[2]) if _is_var(premise[2]) else premise[2]
                             for fact in self.kb.query(subj, premise[1], obj):
                                 state["ops"] += 1
+                                if state["ops"] > budget.max_operations or time.monotonic() - state["started"] > budget.max_seconds:
+                                    state["exhausted"] = True
+                                    return None
+                                if turn and state["ops"] % 128 == 0:
+                                    turn.check(timed=turn.limits.seconds is not None)
                                 merged = _unify(premise, fact.triple(), bound)
                                 if merged is not None:
                                     nxt.append((merged, conf * fact.confidence))
@@ -408,6 +455,8 @@ class Reasoner:
             return None
 
         confidence = search(goal, 0, frozenset())
+        if turn:
+            turn.graph(state["ops"])
         return ReasoningResult(
             conclusion=goal if confidence is not None else None,
             proven=confidence is not None,
@@ -538,13 +587,13 @@ class Reasoner:
         trace.append(f"pass backward_proof: proven={proof.proven} "
                      f"operations={proof.operations}")
         trace.extend(f"  {line}" for line in proof.trace)
-        if effort in (Effort.MEDIUM, Effort.HIGH):
+        if effort not in (Effort.LOW, Effort.AUTO):
             forward = self.forward_chain(effort, goal=goal)
             passes["forward_chain"] = forward.proven
             trace.append(f"pass forward_chain: proven={forward.proven} "
                          f"operations={forward.operations}")
             trace.extend(f"  {line}" for line in forward.trace[:20])
-        if effort is Effort.HIGH:
+        if effort in (Effort.HIGH, Effort.EXTRA_HIGH, Effort.ULTRA_HIGH):
             paths = self.alternative_paths(subject, object_,
                                            predicate)
             passes["alternative_paths"] = bool(paths)

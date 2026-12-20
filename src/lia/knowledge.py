@@ -713,6 +713,8 @@ class KnowledgeBase:
     def __init__(self) -> None:
         self._facts: dict[str, Fact] = {}
         self._hypotheses: dict[str, Fact] = {}
+        # Ordered id buckets preserve insertion order and distinct provenance.
+        self._lookup = ({}, {}, {})
 
     # -- writing ---------------------------------------------------------
     def add_fact(self, fact: Fact, *, check: bool = True) -> list[Contradiction]:
@@ -721,6 +723,11 @@ class KnowledgeBase:
         store = self._hypotheses if fact.kind == "hypothesis" else self._facts
         existing = store.get(fact.id)
         if existing is None or fact.confidence > existing.confidence:
+            if store is self._facts:
+                if existing and existing.triple() != fact.triple():
+                    self._unindex(existing)
+                for index, key in zip(self._lookup, fact.triple()):
+                    index.setdefault(key, {})[fact.id] = None
             store[fact.id] = fact
         return contradictions
 
@@ -736,7 +743,21 @@ class KnowledgeBase:
 
     def remove(self, subject: str, predicate: str, object_: str) -> bool:
         probe = Fact(subject, predicate, object_)
-        return self._facts.pop(probe.id, None) is not None
+        return self.discard_id(probe.id)
+
+    def discard_id(self, fact_id: str) -> bool:
+        """Remove a stored or derived fact and every entry in the join indexes."""
+        removed = self._facts.pop(fact_id, None)
+        if removed:
+            self._unindex(removed)
+        return removed is not None
+
+    def _unindex(self, fact):
+        for index, key in zip(self._lookup, fact.triple()):
+            bucket = index[key]
+            bucket.pop(fact.id, None)
+            if not bucket:
+                del index[key]
 
     # -- reading ---------------------------------------------------------
     @property
@@ -755,7 +776,12 @@ class KnowledgeBase:
         s = normalize_term(subject) if subject else None
         p = "_".join(predicate.strip().lower().split()) if predicate else None
         o = normalize_term(object_) if object_ else None
-        pool = self.facts + (self.hypotheses if include_hypotheses else [])
+        buckets = [index.get(key, {}) for index, key in zip(self._lookup, (s, p, o))
+                   if key is not None]
+        pool = ([self._facts[i] for i in min(buckets, key=len)]
+                if buckets else self.facts)
+        if include_hypotheses:
+            pool.extend(self.hypotheses)
         return [f for f in pool
                 if (s is None or f.subject == s)
                 and (p is None or f.predicate == p)

@@ -100,6 +100,8 @@ MIN_THINK_SECONDS: dict[str, float] = {
     "low": 1.0,
     "medium": 3.0,
     "high": 5.0,
+    "extra_high": 0.0,
+    "ultra_high": 0.0,
     # AUTO must normally be resolved by the engine first; if it reaches
     # here unresolved, treat it as MEDIUM rather than thinking 0 s.
     "auto": 3.0,
@@ -107,7 +109,7 @@ MIN_THINK_SECONDS: dict[str, float] = {
 
 #: Revision/validation pass budget per effort.  This bounds the loop so
 #: it always terminates; it is not a time cap (time has no maximum).
-MAX_PASSES: dict[str, int] = {"low": 3, "medium": 5, "high": 8,
+MAX_PASSES: dict[str, int] = {"low": 3, "medium": 5, "high": 8, "extra_high": 10, "ultra_high": 12,
                               "auto": 5}
 
 #: Score at/above which (with no error-severity issue) polishing stops

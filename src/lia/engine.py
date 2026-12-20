@@ -2867,25 +2867,96 @@ class LiaEngine:
         return best.render(values), [best.id]
 
     # -- main entry ----------------------------------------------------------------
+    def forget_context(self, conversation_id=None):
+        """Clear chat-local working memory without replaying or erasing history."""
+        with self._respond_lock:
+            self._chat_contexts.pop(conversation_id, None)
+            if self._active_chat == conversation_id:
+                self._context = {}
+            if conversation_id:
+                self.memory.forget_state(conversation_id)
+
     def respond(self, message: str, effort: Effort = Effort.AUTO,
                 conversation_id: Optional[str] = None,
-                store_as: Optional[str] = None) -> Response:
-        """``store_as``: text archived as the user message instead
-        of ``message`` -- file-attachment context must not be
-        persisted into the conversation archive (run 14 checker)."""
-        with self._respond_lock:
+                store_as: Optional[str] = None, *, limits=None, cancel=None,
+                observe=None) -> Response:
+        """Run one PI turn. An attachment's expanded prompt is transient.
+
+        observe(Activity) reports real solver events on the calling thread.
+        cancel is a threading.Event. Cancellation rolls back the turn.
+        """
+        from copy import deepcopy
+        from .deliberation import Turn, LimitReached
+        from .working import restore, serialize
+        from .interpretation import route
+        from .inspection import encode_message_details, inspect_response
+        effort = Effort(effort)
+        archived = message if store_as is None else store_as
+        with self._respond_lock, Turn(effort, limits, cancel, observe) as turn:
+            turn.store = self.memory
+            turn.event("read", "Reading the request")
             if conversation_id != self._active_chat:
                 self._chat_contexts[self._active_chat] = self._context
                 if len(self._chat_contexts) > 32:
                     del self._chat_contexts[next(iter(self._chat_contexts))]
-                self._context = self._chat_contexts.pop(conversation_id, {})
+                self._context = self._chat_contexts.pop(conversation_id, None)
+                if self._context is None:
+                    self._context = restore(self.memory.working_state(conversation_id)) if conversation_id else {}
                 self._active_chat = conversation_id
-            return self._respond_locked(message, effort,
-                                        conversation_id, store_as)
+            previous = self._context
+            self._context = deepcopy(previous)
+            try:
+                try:
+                    result = None
+                    if archived == message:
+                        result = route(message, self._context, turn, self.kb, self.memory, conversation_id)
+                    if result is None:
+                        turn.event("route", "Intent, context and local tools")
+                        response = self._respond_locked(message, effort, conversation_id, store_as)
+                        self._context.pop("reasoning_state", None)
+                    else:
+                        response = Response(result.text, result.intent, turn.effort,
+                                            result.score, trace=list(result.evidence),
+                                            corrections=turn.corrections)
+                        self._context.update(last_intent=result.intent, last_reply=result.text[:1800],
+                                             last_user_text=message[:1800], last_text=normalize(message),
+                                             last_uncertain=result.score <= 0.4,
+                                             last_language=turn.language, dialogue=None)
+                    # Exclude attached content even from the next turn's snapshot.
+                    if archived != message:
+                        self._context = previous
+                        turn.writes.clear()
+                    turn.check(timed=turn.limits.seconds is not None)
+                except LimitReached as exc:
+                    self._context = previous
+                    turn.writes.clear()
+                    turn.event("limit", str(exc))
+                    response = Response(f"I reached the {exc} limit before I could verify an answer. "
+                                        "Try a higher limit or split the request into smaller steps.",
+                                        "inconclusive", turn.effort, 0.0)
+                turn.event("compose", f"Prepared {response.intent} answer")
+                response.trace = [*turn.summary(), *response.trace]
+                if conversation_id:
+                    details = encode_message_details("Reasoning", inspect_response(response))
+                    mid = self.memory.add_turn(conversation_id, archived, response.text,
+                                               details, serialize(self._context), turn.writes)
+                    if mid > 0:
+                        response.message_id = mid
+                    else:
+                        self._context = previous
+                elif turn.writes:
+                    self.memory.apply(turn.writes)
+                return response
+            except BaseException:
+                self._context = previous
+                raise
 
     def _respond_locked(self, message: str, effort: Effort = Effort.AUTO,
                         conversation_id: Optional[str] = None,
                         store_as: Optional[str] = None) -> Response:
+        from .deliberation import active as current_turn
+        turn = current_turn.get()
+        cancel = turn.cancel if turn else None
         _respond_started = _time.monotonic()
         if store_as is None or store_as == message:
             from .music import music_turn
@@ -2910,9 +2981,9 @@ class LiaEngine:
                 if snapshot is None:
                     kind="creative_recall"
                 elif kind=="image":
-                    text,self._context["picture"]=image_turn("",previous_image,previous_song,snapshot=snapshot)
+                    text,self._context["picture"]=image_turn("",previous_image,previous_song,snapshot=snapshot, cancel=cancel)
                 else:
-                    text,self._context["song"]=music_turn("",previous_song,snapshot=snapshot)
+                    text,self._context["song"]=music_turn("",previous_song,snapshot=snapshot, cancel=cancel)
             elif counts:
                 kind,tool,text="quantities","count graph",counts
             elif undo and active in ("image","music"):
@@ -2962,13 +3033,13 @@ class LiaEngine:
             elif request in {"make a soundtrack for it", "make music for this image",
                              "make a soundtrack for this image", "/music from image"}:
                 if previous_image:
-                    text, self._context["song"] = music_turn(soundtrack(previous_image), previous_song, backdrop=previous_image)
+                    text, self._context["song"] = music_turn(soundtrack(previous_image), previous_song, backdrop=previous_image, cancel=cancel)
                 else:
                     text = "Create a scene with /image first, then ask for a soundtrack."
                 kind, tool = "music", "Pulse"
             else:
                 art = image_turn(message, previous_image if active == "image" or
-                                 request.startswith("/image") else None, previous_song)
+                                 request.startswith("/image") else None, previous_song, cancel=cancel)
                 kind, tool = None, None
                 if art:
                     text, self._context["picture"] = art
@@ -2977,7 +3048,7 @@ class LiaEngine:
                     explicit_song = re.fullmatch(r"(?:export|save) the (?:song|track) (?:as |to )?(?:a )?(?:wav|mp4)",request)
                     voice_edit = re.fullmatch(r"(?:use|switch to|add) (?:a |the )?(?:(?:male|female) (?:singer|voice)|(?:singer|voice) \w+)|remove (?:the )?singer",request)
                     music = music_turn(message, previous_song if active == "music" or explicit_song or voice_edit or
-                                       request.startswith("/music") else None)
+                                       request.startswith("/music") else None, cancel=cancel)
                     if music:
                         text, self._context["song"] = music
                         kind, tool = "music", "Pulse"
@@ -2986,11 +3057,7 @@ class LiaEngine:
                 if kind=="image":remember(self._context,kind,previous_image,self._context.get("picture"))
                 self._context.update(last_intent=active if kind=="creative_recall" else kind, dialogue=None,
                                      last_reply=text, last_user_text=message, last_uncertain=False)
-                mid = None
-                if conversation_id:
-                    self.memory.add_message(conversation_id, "user", message)
-                    mid = self.memory.add_message(conversation_id, "lia", text)
-                return Response(text, kind, Effort.MEDIUM, message_id=mid,
+                return Response(text, kind, Effort.MEDIUM,
                                 trace=[f"composer={tool}"])
         # /subagents (run 7 focus): NTOC-native helper team with
         # bounded budgets and visible per-agent status/results.
@@ -3001,9 +3068,6 @@ class LiaEngine:
                 lang = "en"
             team = SubagentTeam(self)
             text = team.handle_command(message.strip(), language=lang) or ""
-            if conversation_id:
-                self.memory.add_message(conversation_id, "user", message)
-                self.memory.add_message(conversation_id, "lia", text)
             return Response(text=text, intent="subagents",
                             effort=Effort.MEDIUM, confidence=0.9,
                             trace=["intent=subagents",
@@ -6910,11 +6974,7 @@ class LiaEngine:
             and topic not in _conversational
             and topic not in {"that", "this", "it", "to", "toto"}
         ) else ""
-        # Run 19 (NTOC.md 5.4/6.5/6.6/6.9): predict -> candidates
-        # -> validate -> revise/polish loop, minimum think times
-        # LOW 1s / MEDIUM 3s / HIGH 5s, maximum unlimited.
-        # LIA_MIN_THINK=0 disables only the waiting (eval/tests);
-        # validation/polish still runs. Code blocks pass verbatim.
+        # Validation and polishing run immediately. Legacy pacing is opt-in.
         from .contexts import Schedule
         if intent.name == "continuity":
             trace.append("used active conversation frame")
@@ -6936,7 +6996,7 @@ class LiaEngine:
                 language=lang, concepts=list(intent.concepts) + ([topic] if topic else []),
                 context=self._context, started_at=_respond_started,
                 enforce_minimum=_os.environ.get(
-                    "LIA_MIN_THINK", "1") != "0",
+                    "LIA_MIN_THINK", "0") != "0",
                 trusted=intent.name in {
                     "ask_is", "capital", "math", "datetime",
                     "teach_fact", "compare", "located", "causal",
@@ -6961,7 +7021,7 @@ class LiaEngine:
             "last_intent": intent.name,
             "frames": self._context.get("frames", {}),
             "dialogue": dialogue,
-            **{k:self._context[k] for k in ("counts","count_subject","music_undo","music_redo","image_undo","image_redo") if k in self._context},
+            **{k:self._context[k] for k in ("counts","count_subject","count_proof","count_pending","music_undo","music_redo","image_undo","image_redo") if k in self._context},
             "events": self._context.get("events"),
             "orders": self._context.get("orders", {}),
             "song": self._context.get("song"),
@@ -6983,15 +7043,6 @@ class LiaEngine:
         response = Response(text=text, intent=intent.name, effort=resolved,
                             confidence=confidence, template_ids=template_ids,
                             trace=trace, corrections=intent.corrections)
-        if conversation_id:
-            from .inspection import encode_message_details, inspect_response
-            self.memory.add_message(conversation_id, "user",
-                                    store_as if store_as is not None else message)
-            stored_id = self.memory.add_message(
-                conversation_id, "lia", text,
-                details=encode_message_details("Reasoning", inspect_response(response)))
-            if stored_id > 0:
-                response.message_id = stored_id
         return response
 
     @staticmethod

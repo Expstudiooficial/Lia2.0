@@ -42,7 +42,7 @@ _SETTINGS_LOCK = threading.Lock()
 THEMES = ("system", "light", "dark", "contrast", "ocean", "forest",
           "sunset", "midnight")
 _VALID_THEMES = set(THEMES)
-_VALID_EFFORTS = {"auto", "low", "medium", "high"}
+_VALID_EFFORTS = {"auto", "low", "medium", "high", "extra_high", "ultra_high"}
 _VALID_HINTS = {"sk", "cs", "de", "es", "fr", "it", "pl", "pt", "nl",
                 "ru", "uk", "hu", "ro", "bg", "hr", "sr", "en"}
 
@@ -76,7 +76,7 @@ SETTINGS_SCHEMA = {
     "show_reactions": _bool(True, "appearance", "Reaction row"),
     "auto_scroll": _bool(True, "appearance", "Auto-scroll chat"),
     # intelligence (PI)
-    "effort": _choice("auto", ("auto", "low", "medium", "high"),
+    "effort": _choice("auto", ("auto", "low", "medium", "high", "extra_high", "ultra_high"),
                       "intelligence", "Reasoning effort"),
     "language_hint": _choice("sk", tuple(sorted(_VALID_HINTS)),
                              "intelligence", "Language hint"),
@@ -667,7 +667,7 @@ def responsive_bubble_width(page_width, setting_width=640) -> int:
 
 
 _EFFORT_LABELS = {"auto": "AUTO", "low": "LOW",
-                  "medium": "MED", "high": "HIGH"}
+                  "medium": "MED", "high": "HIGH", "extra_high": "EXTRA HIGH", "ultra_high": "ULTRA HIGH"}
 
 
 def effort_label(value: str) -> str:
