@@ -22,18 +22,35 @@ def save(spec, path):
 
 def picture(data):
     from .prism import Picture, library, FIGURES
+    from .composition import FEATURES, ENVIRONMENTS, SHADES, NAMES, MATERIALS
+
+    data = dict(data)
+    data["features"] = tuple(data.get("features", ()))
 
     data["layers"] = tuple(Layer(**x) for x in data.get("layers", ()))
     data["resolution"] = tuple(data.get("resolution", ()))
     p = Picture(**data)
     if (
         type(p.traced) != bool
+        or (p.scene == "illustration" and p.environment not in ENVIRONMENTS)
+        or (p.scene != "illustration" and (p.features or p.environment))
+        or len(p.features) > len(FEATURES)
+        or any(t not in FEATURES for t in p.features)
         or p.camera not in ("low", "high", "eye")
         or (p.traced and p.scene not in FIGURES)
         or not isinstance(p.title, str)
         or len(p.title) > 60
         or p.scene
-        not in (*library()["scenes"], *FIGURES, "pagoda", "jellyfish", "canyon", "islands", "canvas")
+        not in (
+            *library()["scenes"],
+            *FIGURES,
+            "pagoda",
+            "jellyfish",
+            "canyon",
+            "islands",
+            "canvas",
+            "illustration",
+        )
         or p.palette not in library()["palettes"]
         or p.shape not in ("square", "portrait", "wide")
         or p.recipe
@@ -42,7 +59,7 @@ def picture(data):
         or type(p.seed) != int
         or not 0 <= p.seed < 10**10
         or p.color
-        and p.color not in COLORS
+        and p.color not in SHADES
         or p.weather not in ("rain", "snow", "aurora", "clear")
         or p.view not in ("auto", "front", "left", "right")
         or p.pose not in ("idle", "wave")
@@ -58,9 +75,14 @@ def picture(data):
             raise ValueError
     for a in p.layers:
         if (
-            a.name not in SUBJECTS
+            a.name not in (NAMES if p.scene == "illustration" else SUBJECTS)
+            or a.material not in MATERIALS
+            or a.mask not in ("", "circle")
+            or type(a.variant) != int
+            or not 0 <= a.variant <= 65535
+            or not 0 <= a.opacity <= 1
             or a.color
-            and a.color not in COLORS
+            and a.color not in (SHADES if p.scene == "illustration" else COLORS)
             or not (
                 0 <= a.x <= 1
                 and 0 <= a.y <= 1
@@ -101,11 +123,20 @@ def load(path):
         s = Song(**d)
         if (
             s.singer
-            and s.singer not in (*VOICES,*SPEAKERS)
+            and s.singer not in (*VOICES, *SPEAKERS)
             or len(s.parts) > 7
             or any(p not in ALIASES for p in s.parts)
             or len(s.syllables) > 32
-            or (any(not isinstance(x,str) or len(x)>24 or not re.fullmatch(r"[a-z]+(?:'[a-z]+)?",x) for x in s.syllables) if s.singer in SPEAKERS else any(x not in WORDS and x not in SYLLABLES for x in s.syllables))
+            or (
+                any(
+                    not isinstance(x, str)
+                    or len(x) > 24
+                    or not re.fullmatch(r"[a-z]+(?:'[a-z]+)?", x)
+                    for x in s.syllables
+                )
+                if s.singer in SPEAKERS
+                else any(x not in WORDS and x not in SYLLABLES for x in s.syllables)
+            )
             or any(type(x) != int for x in (s.seconds, s.bpm, s.seed, s.kit, s.outro))
             or any(
                 type(x) != int or not 0 <= x <= 100

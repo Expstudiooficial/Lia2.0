@@ -33,7 +33,7 @@ def geometry(spec, light, ink):
         "bunny": pearl,
     }[hero]
     if spec.color:
-        from .atlas import COLORS
+        from .composition import SHADES as COLORS
         from PIL import ImageColor
 
         coat = ImageColor.getrgb(COLORS[spec.color])

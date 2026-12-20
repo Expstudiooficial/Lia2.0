@@ -50,6 +50,8 @@ class Picture:
     title: str = ""
     traced: bool = False
     camera: str = "eye"
+    environment: str = ""
+    features: tuple[str, ...] = ()
 
 
 def verify(data, entry):
@@ -221,6 +223,12 @@ def plan(q, catalog, last, song):
         "",
         q,
     )
+    q = re.sub(r"\b(snowing|snowfall|blizzard)\b", "snow", q)
+    q = re.sub(r"\b(raining|downpour|drizzle)\b", "rain", q)
+    if re.search(r"\b(midnight|moonlit|nighttime|dusk|after dark)\b", q):
+        q += " night"
+    if re.search(r"\b(sunrise|morning|daybreak)\b", q):
+        q += " dawn"
     if "moody" in q or "gloomy" in q:
         q += " night"
     if "peaceful" in q or "serene" in q:
@@ -318,6 +326,8 @@ def plan(q, catalog, last, song):
         ),
         catalog,
     )
+    if spec.scene == "illustration":
+        return spec, False
     if scene in SCULPTS + MODELS:
         from .atlas import COLORS
 
@@ -367,21 +377,43 @@ def draw(spec, catalog, online=False):
     if spec.title:
         from PIL import ImageFont
 
-        poster = draw(replace(spec, title=""), catalog, online)
-        w, h = poster.size
+        from .scene_edit import dimensions
+
+        w, h = dimensions(spec)
+        # Reserve a strip before layout rather than covering feet or wheels.
+        end = round(0.872 * h)
+        content = draw(replace(spec, title="", resolution=(w, end)), catalog, online)
+        poster = Image.new("RGB", (w, h), "#0d1122")
+        poster.paste(content, (0, 0))
         d = ImageDraw.Draw(poster, "RGBA")
-        title = spec.title.upper()
+        title = spec.title
         font = ImageFont.load_default(
             size=max(6, round(min(h * 0.066, w * 1.35 / len(title))))
         )
-        d.rectangle((0, int(0.85 * h), w, h), (10, 13, 35, 221))
-        d.text((w * 0.5, h * 0.92), title, font=font, anchor="mm", fill="#fff2cb")
+        d.rectangle((0, end, w, h), (10, 13, 35, 255))
+        d.text((w * 0.5, h * 0.936), title, font=font, anchor="mm", fill="#fff2cb")
         return poster
     if spec.traced and spec.scene in FIGURES and not spec.layers:
         from .scene_edit import dimensions
         from .optics import trace
 
         return trace(spec, catalog["palettes"][spec.palette], dimensions(spec))
+    if spec.scene == "mountains" and not spec.layers:
+        from .illustration import render
+        from .scene_edit import dimensions
+
+        # Preserve the exported scene name and edits of pre-existing mountain projects.
+        view = replace(
+            spec,
+            environment=("hills", "lake", "lake", "hills")[spec.seed % 4],
+            features=("alpine",),
+        )
+        return render(view, catalog["palettes"][spec.palette], dimensions(spec))
+    if spec.scene == "illustration":
+        from .illustration import render
+        from .scene_edit import dimensions
+
+        return render(spec, catalog["palettes"][spec.palette], dimensions(spec))
     if spec.layers or spec.scene == "canvas":
         return composite(spec, catalog, draw, online)
     rng = random.Random(spec.seed)
@@ -600,6 +632,12 @@ def soundtrack(spec):
         "knot": "jazz",
         "pagoda": "folk",
         "canvas": "lofi",
+        "illustration": {
+            "room": "jazz",
+            "table": "lofi",
+            "lunar": "ambient",
+            "street": "house",
+        }.get(spec.environment, "cinematic"),
         "robot": "house",
         "bunny": "lofi",
         "alien": "synthwave",
@@ -640,10 +678,29 @@ def image_turn(text, last, song, *, snapshot=None, cancel=None):
         )
     try:
         catalog = library()
+        if q in (
+            "/image layers",
+            "/image inspect",
+            "show the image layers",
+            "list the layers",
+        ):
+            from .scene_tools import describe
+
+            return (describe(last) if last else "Create an image first."), last
+        if q.startswith("/image plan "):
+            from .scene_tools import describe
+
+            preflight = plan("/image " + q[12:], catalog, last, song)
+            if not preflight:
+                return HELP, last
+            return describe(preflight[0], q), last
         request = (snapshot, False) if snapshot else plan(q, catalog, last, song)
         if not request:
             return None
         spec, online = request
+        original_title = re.search(r'\b(?:title|caption) "([^"]{1,60})"', text, re.I)
+        if spec.title and original_title:
+            spec = replace(spec, title=original_title[1])
         if cancel and spec.traced and not spec.layers and not spec.title:
             from .optics import trace
             from .scene_edit import dimensions
@@ -686,6 +743,20 @@ def image_turn(text, last, song, *, snapshot=None, cancel=None):
                 credit += audit(model)
             except OSError:
                 credit = "The PNG was saved, but writing the 3D model failed."
+        if spec.scene == "illustration":
+            from .scene_tools import issues, gaps
+
+            missing = gaps(q, spec)
+            credit = f"{spec.environment} · {len(spec.layers)} editable layers · /image layers"
+            if missing:
+                credit += (
+                    "\n\nI couldn't map these words to objects — "
+                    + ", ".join(missing)
+                    + "."
+                )
+            notes = issues(spec)
+            if notes:
+                credit += "\n\n" + " ".join(notes)
         return (
             f"Prism · {spec.recipe or spec.scene} · {spec.palette} · {spec.shape} · {im.width}×{im.height} · {spec.weather} · seed {spec.seed}\n\n"
             f"[Open PNG]({path.as_uri()})\n\n{path}\n\n[Project]({project_path.as_uri()}){(' · '+credit) if credit else ''}"

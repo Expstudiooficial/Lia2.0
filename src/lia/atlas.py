@@ -73,6 +73,8 @@ class Layer:
     angle: float = 0
     material: str = "matte"
     mask: str = ""
+    opacity: float = 1.0
+    variant: int = 0
 
 
 @lru_cache(maxsize=1)

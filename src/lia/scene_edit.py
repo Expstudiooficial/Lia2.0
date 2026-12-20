@@ -8,11 +8,12 @@ from .figures import FIGURES
 from .sculpt import SCULPTS
 
 from .sculta import MODELS
+from .composition import NAMES as DRAWABLE, SHADES, compose, ENVIRONMENTS
 
 FIGURES = FIGURES + SCULPTS + MODELS
 
-NAMES = "|".join(sorted(SUBJECTS, key=len, reverse=True))
-COLOR = "|".join(COLORS)
+NAMES = "|".join(sorted(DRAWABLE, key=len, reverse=True))
+COLOR = "|".join(SHADES)
 POSITIONS = {
     "left": (0.24, 0.54),
     "right": (0.76, 0.54),
@@ -58,6 +59,39 @@ def edit(q, last, catalog):
         return replace(last, palette=m[1])
     if q in ("extend the scene to 16:9", "extend to 16:9", "extend it to 16:9"):
         return replace(last, shape="wide", resolution=())
+    if last.scene == "illustration":
+        from .scene_tools import revise
+
+        changed = revise(last, q)
+        if changed:
+            return changed
+        setting = re.fullmatch(
+            r"(?:change|replace|set) (?:the )?background (?:to|with) (?:a |an )?([a-z]+)",
+            q,
+        )
+        if setting:
+            name = {
+                "city": "street",
+                "mountains": "hills",
+                "ocean": "coast",
+                "desert": "dunes",
+            }.get(setting[1], setting[1])
+            if name in ENVIRONMENTS:
+                return replace(last, environment=name)
+        fade = re.fullmatch(
+            r"(?:set |change )?(?:the )?(.+?) opacity (?:to )?(\d{1,3})%?", q
+        )
+        if fade:
+            matches = [i for i, a in enumerate(last.layers) if a.name == fade[1]]
+            if len(matches) != 1 or int(fade[2]) > 100:
+                raise ValueError(
+                    "Choose a unique layer and an opacity between 0 and 100%."
+                )
+            layers = list(last.layers)
+            layers[matches[0]] = replace(
+                layers[matches[0]], opacity=int(fade[2]) * 0.01
+            )
+            return replace(last, layers=tuple(layers))
     m = re.fullmatch(
         r"(?:change|replace|set) (?:the )?background (?:to|with) (?:a |an )?("
         + BACK
@@ -73,7 +107,11 @@ def edit(q, last, catalog):
     if not m:
         return
     action, tint, name, side, arg = m.groups()
-    if action == "make" and arg not in COLORS:
+    allowed = DRAWABLE if last.scene == "illustration" else SUBJECTS
+    colors = SHADES if last.scene == "illustration" else COLORS
+    if name != "it" and name not in allowed:
+        return
+    if action == "make" and arg not in colors:
         return
     if last.scene in FIGURES and name in (last.scene, "it") and arg in COLORS:
         return replace(last, color=arg)
@@ -109,10 +147,13 @@ def edit(q, last, catalog):
         a = layers[i]
         if action in ("remove", "delete"):
             layers.pop(i)
-        elif action == "replace" and arg in SUBJECTS:
+        elif action == "replace" and arg in allowed:
             layers[i] = replace(a, name=arg)
         elif action == "move" and arg in POSITIONS:
-            layers[i] = replace(a, x=POSITIONS[arg][0], y=POSITIONS[arg][1])
+            x, y = POSITIONS[arg]
+            if last.scene == "illustration" and arg in ("left", "right", "center"):
+                y = a.y
+            layers[i] = replace(a, x=x, y=y)
         elif action in ("raise", "lower"):
             layers.insert(len(layers) if action == "raise" else 0, layers.pop(i))
         elif action == "rotate" and arg and arg.endswith(" degrees"):
@@ -126,7 +167,7 @@ def edit(q, last, catalog):
                     0.06, min(1.2, a.size * (1.25 if action == "enlarge" else 0.8))
                 ),
             )
-        elif arg in COLORS and action in ("make", "paint", "recolor"):
+        elif arg in colors and action in ("make", "paint", "recolor"):
             layers[i] = replace(a, color=arg)
         else:
             raise ValueError(
@@ -166,18 +207,36 @@ def interpret(q, base, catalog):
         base = replace(base, resolution=QHD[base.shape])
     elif not resolution and base.resolution in QHD.values():
         base = replace(base, resolution=QHD[base.shape])
+    if not key and base.scene == "illustration":
+        return base
     if not key and ("remix" in q or "variation" in q):
         return base
+    if not key:
+        arranged = compose(q, base)
+        if arranged:
+            return arranged
     background = re.search(r"\b(" + BACK + r")\b", clean)
     if (
         not key
         and len(matches) == 1
-        and matches[0][3] in FIGURES and base.scene == matches[0][3]
+        and matches[0][3] in FIGURES
+        and base.scene == matches[0][3]
         and not background
         and "2d" not in q
     ):
         m = matches[0]
-        return replace(base, color=m[1] or "", material=m[2] or "matte")
+        # Color and finish are independent modifiers in either order.
+        tokens = clean.split()
+        color = next((token for token in tokens if token in SHADES), base.color)
+        finish = next(
+            (token for token in tokens if token in ("metal", "glossy", "matte")),
+            base.material,
+        )
+        return replace(base, color=color, material=finish)
+    if base.scene in ("rocket", "galaxy") and not key:
+        return base
+    if any(m[3] not in SUBJECTS for m in matches):
+        raise ValueError("Choose a supported illustrated object or a 3D subject.")
     if not key and not matches:
         return base
     if len(matches) > 20:
