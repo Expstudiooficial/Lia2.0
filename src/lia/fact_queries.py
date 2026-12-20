@@ -195,6 +195,32 @@ def query(q, previous, state, turn, kb):
     if path[0] == ["satellite"] and len(path) == 1:
         return  # existing moon-count dialogue
     turn.event("retrieve", f"{len(roots)} graph subject(s) · {len(path)} join stage(s)")
+    assumptions = []
+    # Restrict typo recovery to an unambiguous single edit in the role
+    # required by this relation. Never replace a known entity.
+    if path[0] == ["capital"]:
+        from .interpretation import one_edit
+
+        for i, k in enumerate(roots):
+            if len(k) < 5 or kb.query(k) or kb.query(object_=k):
+                continue
+            matches = {
+                f.object
+                for f in kb.query(predicate="capital_of")
+                if f.object[0] == k[0] and one_edit(k, f.object)
+            }
+            if len(matches) == 1:
+                corrected = matches.pop()
+                turn.corrections[k] = corrected
+                roots = list(roots)
+                roots[i] = corrected
+                assumptions.append(f"I read “{k}” as {display(corrected)}.")
+            elif matches:
+                return Answer(
+                    f"Did you mean {listing(map(display,sorted(matches)))}?",
+                    "clarify",
+                    0.2,
+                )
     values = roots
     used = []
     errors = []
@@ -214,9 +240,7 @@ def query(q, previous, state, turn, kb):
                 matches = lookup(source, rel, kb, turn)
                 subject = display(source, rel.place)
                 if not matches:
-                    errors.append(
-                        f"I'm missing a verified {field} for {subject}."
-                    )
+                    errors.append(f"I'm missing a verified {field} for {subject}.")
                     continue
                 names = list(dict.fromkeys(display(k, rel.place) for k in matches))
                 projected.extend(matches)
@@ -254,9 +278,9 @@ def query(q, previous, state, turn, kb):
     score = 0.35 if errors else min(f.confidence for f in used)
     value = ", ".join(r[1] for r in rows) if not errors else ""
     return Answer(
-        " ".join([r[0] for r in rows] + errors),
+        " ".join(assumptions + [r[0] for r in rows] + errors),
         "capital" if path == [["capital"]] else "graph_query",
-        score,
-        evidence,
+        min(score, 0.76) if assumptions else score,
+        tuple(assumptions) + evidence,
         value,
     )

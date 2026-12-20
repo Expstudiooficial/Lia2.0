@@ -68,7 +68,30 @@ def clean(text, turn):
         w = m[0]
         if w in COMMON:
             word = COMMON[w]
-        elif 5 <= len(w) <= 13 and w not in WORDS:
+        elif (
+            5 <= len(w) <= 13
+            and w not in WORDS
+            and w
+            not in {
+                "older",
+                "orders",
+                "meters",
+                "later",
+                "meters",
+                "goals",
+                "listen",
+                "colors",
+                "sounds",
+                "listens",
+                "lists",
+            }
+            and not re.search(r"\b(?:if|then|than|causes|implies|every|all|each)\b", s)
+            and not (
+                s[m.end() :]
+                .lstrip()
+                .startswith(("is ", "has ", "takes ", "after ", "before "))
+            )
+        ):
             candidates = [v for v in WORDS if one_edit(w, v)]
             word = candidates[0] if len(candidates) == 1 else w
         else:
@@ -216,6 +239,9 @@ def complexity(q):
 
 
 def solve(q, prior, state, turn, kb):
+    from .constraints import ordering, rankings
+    from .optimise import allocation, travel
+    from .inference import infer
     from .algebra import math_query
     from .measures import measure
     from .fact_queries import query
@@ -258,7 +284,12 @@ def solve(q, prior, state, turn, kb):
             0.25,
         )
     return (
-        measure(q, prior, state, turn)
+        allocation(q, prior, state, turn)
+        or travel(q, prior, state, turn)
+        or infer(q, prior, state, turn)
+        or rankings(q, prior, state, turn)
+        or ordering(q, prior, state, turn)
+        or measure(q, prior, state, turn)
         or math_query(q, prior, state, turn)
         or query(q, prior, state, turn, kb)
     )
