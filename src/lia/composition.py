@@ -149,19 +149,22 @@ ALIASES = {
 # Longest expressions win, e.g. 'pine tree' is one object.
 TERMS = {name + ("s?" if name != "deer" else ""): name for name in BODIES}
 TERMS.update(ALIASES)
-MATCH = re.compile(
-    r"\b(?:"
-    + "|".join(
-        f"(?P<t{i}>{s})" for i, s in enumerate(sorted(TERMS, key=len, reverse=True))
+
+
+def _compile(terms):
+    keys = sorted(terms, key=len, reverse=True)
+    pattern = re.compile(
+        r"\b(?:" + "|".join(f"(?P<t{i}>{s})" for i, s in enumerate(keys)) + r")\b"
     )
-    + r")\b"
-)
-LOOKUP = [TERMS[s] for s in sorted(TERMS, key=len, reverse=True)]
+    return pattern, [terms[s] for s in keys]
+
+
+MATCH, LOOKUP = _compile(TERMS)
 COUNTS = "zero one two three four five six seven eight nine ten eleven twelve".split()
 ADJ = re.compile(
     r"\b("
     + "|".join(COLORS)
-    + r"|brown|grey|gray|navy|cream|turquoise|wooden|wood|stone|brick|glass|brass|marble|ceramic|tiny|little|small|big|large|tall|huge|distant|faraway|young|snowy|old|rustic|warm|glowing|"
+    + r"|brown|grey|gray|navy|cream|turquoise|glossy|metal|matte|wooden|wood|stone|brick|glass|brass|marble|ceramic|tiny|little|small|big|large|tall|huge|distant|faraway|young|snowy|old|rustic|warm|glowing|"
     + "|".join(COUNTS)
     + r"|\d{1,4})\b"
 )
@@ -190,20 +193,26 @@ MATERIALS = {
 NAMES = set(BODIES) | SUBJECTS
 
 
-def _objects(q):
+def _objects(q, extended=False):
+    match, lookup, bodies = MATCH, LOOKUP, BODIES
+    if extended:
+        from .assembly import EXTRAS, TYPED
+
+        match, lookup = TYPED
+        bodies = {**BODIES, **EXTRAS}
     q = re.sub(r"\b(?:seed +\d+|\d+\s*(?:x|:|×)\s*\d+|2k|qhd)\b", "", q)
     last = 0
-    tokens = list(MATCH.finditer(q))
+    tokens = list(match.finditer(q))
     for i, m in enumerate(tokens):
         pre = q[last : m.start()]
         post = q[m.end() : tokens[i + 1].start() if i + 1 < len(tokens) else None]
         last = m.end()
-        label = LOOKUP[int(m.lastgroup[1:])]
+        label = lookup[int(m.lastgroup[1:])]
         # Plural windows on a building and pine forests are scene attributes.
         if (
             label == "flower"
             and i
-            and LOOKUP[int(tokens[i - 1].lastgroup[1:])] == "vase"
+            and lookup[int(tokens[i - 1].lastgroup[1:])] == "vase"
             and re.fullmatch(r" (?:filled )?(?:of|with)(?: \w+)* ", pre)
             or label == "window"
             and re.search(r"through |coming |lit |glowing |with .*light", pre)
@@ -240,13 +249,13 @@ def _objects(q):
             count = (
                 3
                 if m[0].endswith("s")
-                and m[0] not in ("glass", "cosmos")
+                and m[0] not in ("glass", "cosmos", "cactus", "torus")
                 or m[0] in ("people", "men", "women")
                 else 1
             )
         if not 1 <= count <= 20:
             raise ValueError("Choose 1–20 objects per layer group.")
-        width, s, role = BODIES[label]
+        width, s, role = bodies[label]
         size = s * (
             0.6
             if {"tiny", "little", "small"} & set(words)
@@ -279,7 +288,7 @@ def _objects(q):
                 post,
             )
             and not re.search(r"\b(?:left|right|side|and|near|beside|at|with)\b", post)
-            and role in ("small", "decor", "animal")
+            and role in ("small", "decor", "animal", "object", "person", "machine")
         ):
             relation = re.search("on", post)
         variants = re.findall(
@@ -355,10 +364,10 @@ def _setting(q, names):
     return "meadow"
 
 
-def _collide(a, b, aspect):
+def _collide(a, b, aspect, bodies=BODIES):
     def box(v):
         height = v.size * min(1, aspect)
-        width = BODIES.get(v.name, (0.9,))[0] * height / aspect
+        width = bodies.get(v.name, (0.9,))[0] * height / aspect
         return (v.x - width * 0.5, v.y - height, v.x + width * 0.5, v.y)
 
     l, t, r, d = box(a)
@@ -371,7 +380,7 @@ def _collide(a, b, aspect):
     )
 
 
-def _place(items, environment, aspect, seed, tags):
+def _place(items, environment, aspect, seed, tags, bodies=BODIES):
     """Minimize clipping and overlap, leaving contact between related objects."""
     layers = []
     groups = []
@@ -501,12 +510,12 @@ def _place(items, environment, aspect, seed, tags):
                     a,
                     size=max(
                         0.06,
-                        min(a.size, 1.12 * max(1, aspect) / total / BODIES[a.name][0]),
+                        min(a.size, 1.12 * max(1, aspect) / total / bodies[a.name][0]),
                     ),
                 )
             # A contact shadow may cross the frame, the body should fit.
             margin = min(
-                0.468, 0.024 + 0.5 * BODIES[a.name][0] * a.size / max(1, aspect)
+                0.468, 0.024 + 0.5 * bodies[a.name][0] * a.size / max(1, aspect)
             )
             x = min(1 - margin, max(margin, x))
             y = min(0.97, max(y, 0.026 + a.size * min(1, aspect)))
@@ -520,7 +529,7 @@ def _place(items, environment, aspect, seed, tags):
         return a.size * units
 
     def width(a):
-        return a.size * BODIES[a.name][0] / max(1.0, aspect)
+        return a.size * bodies[a.name][0] / max(1.0, aspect)
 
     def set_group(ids, center, ground=None, scale=1.0, spread=None):
         members = [layers[i] for i in ids]
@@ -577,7 +586,7 @@ def _place(items, environment, aspect, seed, tags):
             sign = 1 if rel == "right of" else -1
             if roles[aidx][2] and rel not in ("left of", "right of"):
                 continue
-            if BODIES[a.name][2] == "crossing" or BODIES[b.name][2] == "crossing":
+            if bodies[a.name][2] == "crossing" or bodies[b.name][2] == "crossing":
                 continue
             if rel == "leaning against":
                 set_group(group, b.x + width(b) * 0.36, min(0.93, b.y + 0.137))
@@ -664,7 +673,7 @@ def _place(items, environment, aspect, seed, tags):
         def penalty(v):
             return (
                 sum(
-                    _collide(v, b, aspect)
+                    _collide(v, b, aspect, bodies)
                     for j, b in enumerate(layers)
                     if j != i and b.name != "bridge"
                 )
@@ -674,7 +683,7 @@ def _place(items, environment, aspect, seed, tags):
 
         if penalty(a) < 0.14:
             continue
-        mx = min(0.46, 0.51 * BODIES[a.name][0] * a.size / max(1, aspect))
+        mx = min(0.46, 0.51 * bodies[a.name][0] * a.size / max(1, aspect))
         candidates = [a]
         for j in range(34):
             candidates.append(
@@ -697,8 +706,8 @@ def _place(items, environment, aspect, seed, tags):
             layers,
             key=lambda a: (
                 0
-                if BODIES[a.name][2] == "wall"
-                else 1 if BODIES[a.name][2] == "air" else a.y + 1
+                if bodies[a.name][2] == "wall"
+                else 1 if bodies[a.name][2] == "air" else a.y + 1
             ),
         )
     )

@@ -102,7 +102,7 @@ def describe(p, q=""):
             "I couldn't map these words to objects — " + ", ".join(missed) + "."
         )
     lines.extend(issues(p))
-    if p.layers and p.scene == "illustration":
+    if p.layers and p.scene in ("illustration", "assembly"):
         lines.append(
             "Edit after rendering with `move layer 1 to 25% 80%` or `make layer 1 red`."
         )
@@ -149,7 +149,7 @@ def _index(layers, selector):
     return hits[k]
 
 
-def revise(p, q):
+def revise(p, q, bodies=BODIES):
     from .scene_edit import dimensions
 
     layers = list(p.layers)
@@ -159,7 +159,7 @@ def revise(p, q):
         r"(?:the )?(?:layer \d{1,2}|#\d{1,2}|(?:(?:leftmost|rightmost|left|right|first|second|third|last) )?(?:(?:"
         + color
         + r") )?(?:"
-        + "|".join(sorted(BODIES, key=len, reverse=True))
+        + "|".join(sorted(bodies, key=len, reverse=True))
         + r"))"
     )
     m = re.fullmatch(
@@ -171,17 +171,24 @@ def revise(p, q):
         if verb == "add":
             if len(layers) >= 20:
                 raise ValueError("A scene supports up to 20 layers.")
-            name = MATCH.search(subject)
-            if not name or name[0] not in BODIES:
+            name = next(
+                (
+                    k
+                    for k in sorted(bodies, key=len, reverse=True)
+                    if subject == k or subject.endswith(" " + k)
+                ),
+                None,
+            )
+            if not name:
                 raise ValueError("Name the object to add.")
             tint = next((v for v in subject.split() if v in SHADES), "")
             i = len(layers)
             layers.append(
                 Layer(
-                    name[0],
+                    name,
                     0.5,
                     0.75,
-                    BODIES[name[0]][1],
+                    bodies[name][1],
                     tint,
                     variant=max([a.variant for a in layers] + [0]) + 1,
                 )
@@ -206,7 +213,7 @@ def revise(p, q):
                 )
                 gap = (
                     0.024
-                    + sum(BODIES[z.name][0] * z.size for z in (a, b))
+                    + sum(bodies[z.name][0] * z.size for z in (a, b))
                     * min(w, h)
                     / w
                     * 0.5

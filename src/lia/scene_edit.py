@@ -59,6 +59,32 @@ def edit(q, last, catalog):
         return replace(last, palette=m[1])
     if q in ("extend the scene to 16:9", "extend to 16:9", "extend it to 16:9"):
         return replace(last, shape="wide", resolution=())
+    if last.scene == "assembly":
+        from .assembly import edit_objects
+
+        revised = edit_objects(last, q)
+        if revised:
+            return revised
+        if q.startswith(
+            (
+                "add ",
+                "replace ",
+                "move ",
+                "remove ",
+                "make the ",
+                "hide ",
+                "show ",
+                "rotate ",
+                "delete ",
+            )
+        ):
+            if not re.fullmatch(
+                r"(?:rotate|show) (?:it|the character|them) (?:to the |to |face )?(?:left|right|front|wave|waving|idle)",
+                q,
+            ):
+                raise ValueError(
+                    "Use /image layers, then try ‘move layer 1 to 25% 80%’ or ‘rotate layer 2 45 degrees’."
+                )
     if last.scene == "illustration":
         from .scene_tools import revise
 
@@ -207,7 +233,13 @@ def interpret(q, base, catalog):
         base = replace(base, resolution=QHD[base.shape])
     elif not resolution and base.resolution in QHD.values():
         base = replace(base, resolution=QHD[base.shape])
-    if not key and base.scene == "illustration":
+    if not key and "3d" in q.split() and base.scene != "assembly":
+        from .assembly import layout as assemble
+
+        result = assemble(q, base)
+        if result:
+            return result
+    if not key and base.scene in ("assembly", "illustration"):
         return base
     if not key and ("remix" in q or "variation" in q):
         return base

@@ -35,7 +35,10 @@ for ob in scene.objects:
             if node and node.inputs['Roughness'].default_value<.25:
                 node.inputs['Metallic'].default_value=.78
                 node.inputs['Roughness'].default_value=.22
-bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,-2.015))
+# GLB Y becomes Blender Z. Variable-size groups have different bases.
+bpy.context.view_layer.update()
+base=min((ob.matrix_world @ v.co).z for ob in scene.objects if ob.type=='MESH' for v in ob.data.vertices)
+bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,base-.0004))
 floor=bpy.context.object
 mat=bpy.data.materials.new('Satin')
 mat.use_nodes=True

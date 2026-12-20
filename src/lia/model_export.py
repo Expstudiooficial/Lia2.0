@@ -39,6 +39,11 @@ def glb(spec, palette):
 
     from .sculta import MODELS, assets
 
+    if spec.scene == "assembly":
+        from .assembly import build
+        from .meshkit import export
+
+        return export(build(spec, palette))
     if spec.scene in MODELS:
         from .scene_edit import dimensions
 

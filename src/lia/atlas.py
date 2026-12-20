@@ -75,6 +75,7 @@ class Layer:
     mask: str = ""
     opacity: float = 1.0
     variant: int = 0
+    depth: float = 0.0
 
 
 @lru_cache(maxsize=1)

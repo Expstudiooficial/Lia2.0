@@ -22,6 +22,7 @@ def save(spec, path):
 
 def picture(data):
     from .prism import Picture, library, FIGURES
+    from .assembly import MODELED
     from .composition import FEATURES, ENVIRONMENTS, SHADES, NAMES, MATERIALS
 
     data = dict(data)
@@ -32,6 +33,7 @@ def picture(data):
     p = Picture(**data)
     if (
         type(p.traced) != bool
+        or (p.scene == "assembly" and not 1 <= len(p.layers) <= 8)
         or (p.scene == "illustration" and p.environment not in ENVIRONMENTS)
         or (p.scene != "illustration" and (p.features or p.environment))
         or len(p.features) > len(FEATURES)
@@ -75,14 +77,21 @@ def picture(data):
             raise ValueError
     for a in p.layers:
         if (
-            a.name not in (NAMES if p.scene == "illustration" else SUBJECTS)
+            a.name
+            not in (
+                MODELED
+                if p.scene == "assembly"
+                else NAMES if p.scene == "illustration" else SUBJECTS
+            )
             or a.material not in MATERIALS
             or a.mask not in ("", "circle")
             or type(a.variant) != int
             or not 0 <= a.variant <= 65535
+            or not -1 <= a.depth <= 1
             or not 0 <= a.opacity <= 1
             or a.color
-            and a.color not in (SHADES if p.scene == "illustration" else COLORS)
+            and a.color
+            not in (SHADES if p.scene in ("assembly", "illustration") else COLORS)
             or not (
                 0 <= a.x <= 1
                 and 0 <= a.y <= 1

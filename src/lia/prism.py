@@ -19,7 +19,7 @@ from .sculpt import SCULPTS
 
 from .sculta import MODELS
 
-FIGURES = CHARACTERS + SCULPTS + MODELS
+FIGURES = CHARACTERS + SCULPTS + MODELS + ("assembly",)
 
 ROOT = Path(__file__).parent / "data" / "image_templates"
 ARCHIVE = (
@@ -253,7 +253,9 @@ def plan(q, catalog, last, song):
         (
             name
             for name in FIGURES
-            if name in words and (name != "bloom" or "3d" in words)
+            if name != "assembly"
+            and name in words
+            and (name != "bloom" or "3d" in words)
         ),
         None,
     )
@@ -328,6 +330,8 @@ def plan(q, catalog, last, song):
     )
     if spec.scene == "illustration":
         return spec, False
+    if spec.scene == "assembly":
+        scene = "assembly"
     if scene in SCULPTS + MODELS:
         from .atlas import COLORS
 
@@ -358,7 +362,7 @@ def plan(q, catalog, last, song):
         spec = replace(spec, traced=False)
     if spec.scene not in FIGURES:
         spec = replace(spec, traced=False)
-    if spec.traced:
+    if spec.traced or spec.scene == "assembly":
         for camera in ("high", "low", "eye"):
             if camera + " angle" in q:
                 spec = replace(spec, camera=camera)
@@ -393,11 +397,20 @@ def draw(spec, catalog, online=False):
         d.rectangle((0, end, w, h), (10, 13, 35, 255))
         d.text((w * 0.5, h * 0.936), title, font=font, anchor="mm", fill="#fff2cb")
         return poster
-    if spec.traced and spec.scene in FIGURES and not spec.layers:
+    if (
+        spec.traced
+        and spec.scene in FIGURES
+        and (not spec.layers or spec.scene == "assembly")
+    ):
         from .scene_edit import dimensions
         from .optics import trace
 
         return trace(spec, catalog["palettes"][spec.palette], dimensions(spec))
+    if spec.scene == "assembly":
+        from .raster3d import render
+        from .scene_edit import dimensions
+
+        return render(spec, catalog["palettes"][spec.palette], dimensions(spec))
     if spec.scene == "mountains" and not spec.layers:
         from .illustration import render
         from .scene_edit import dimensions
@@ -632,6 +645,7 @@ def soundtrack(spec):
         "knot": "jazz",
         "pagoda": "folk",
         "canvas": "lofi",
+        "assembly": "cinematic",
         "illustration": {
             "room": "jazz",
             "table": "lofi",
@@ -701,7 +715,12 @@ def image_turn(text, last, song, *, snapshot=None, cancel=None):
         original_title = re.search(r'\b(?:title|caption) "([^"]{1,60})"', text, re.I)
         if spec.title and original_title:
             spec = replace(spec, title=original_title[1])
-        if cancel and spec.traced and not spec.layers and not spec.title:
+        if (
+            cancel
+            and spec.traced
+            and (not spec.layers or spec.scene == "assembly")
+            and not spec.title
+        ):
             from .optics import trace
             from .scene_edit import dimensions
 
