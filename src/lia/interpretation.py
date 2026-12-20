@@ -242,6 +242,7 @@ def solve(q, prior, state, turn, kb):
     from .constraints import ordering, rankings
     from .optimise import allocation, travel
     from .inference import infer
+    from .induction import analogy, series
     from .algebra import math_query
     from .measures import measure
     from .fact_queries import query
@@ -284,7 +285,9 @@ def solve(q, prior, state, turn, kb):
             0.25,
         )
     return (
-        allocation(q, prior, state, turn)
+        series(q, prior, state, turn)
+        or analogy(q, state, turn, kb)
+        or allocation(q, prior, state, turn)
         or travel(q, prior, state, turn)
         or infer(q, prior, state, turn)
         or rankings(q, prior, state, turn)
@@ -315,6 +318,8 @@ def route(message, context, turn, kb, memory, cid):
         if not q:
             return
         turn.select(complexity(q))
+        from .build_advice import project, programming_advice
+        from .records import flow
         from .sequence_program import sequence_request
 
         restart = resume(q, context, turn)
@@ -340,8 +345,11 @@ def route(message, context, turn, kb, memory, cid):
         if helper:
             return helper
         answer = (
-            sequence_request(message, q, previous, state, turn)
+            flow(message, previous, state, turn)
+            or sequence_request(message, q, previous, state, turn)
             or solve(q, previous, state, turn, kb)
+            or programming_advice(q, context, state, turn)
+            or project(q, previous, state, turn)
             or everyday(q, previous, state, turn)
         )
     answers = [answer] if answer else []

@@ -11,7 +11,7 @@ TOPICS = {
     "math": ("scalar", "unit", "parts", "pending"),
     "logic": ("theory",),
     "comparison": ("comparison",),
-    "code": ("sequence",),
+    "code": ("sequence", "table"),
     "places": ("query",),
     "order": ("order",),
     "route": ("network",),
@@ -77,7 +77,7 @@ def resume(q, context, turn):
         + r"(?:go back to|back to|resume|continue|return to|revisit|pick up) (?:(?:our|the|my|previous|earlier|that|last|old) )*([a-z ]{2,26}?)(?:[,.:;!? —-]+(.+))?",
         q,
     )
-    if not m:
+    if not m or (m[2] and q.startswith("continue") and re.search(r"\d", m[2])):
         return
     topic = ALIASES.get(m[1], m[1])
     if topic not in TOPICS:
