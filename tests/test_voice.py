@@ -70,3 +70,37 @@ class VoiceTests(unittest.TestCase):
         )
         self.assertIn("13 books", voice.answer("Thirteen.").text)
         self.assertIn("20 books", voice.answer("How many books does Nora have?").text)
+
+    def test_interruption_has_a_fresh_token_per_turn(self):
+        profile = LiaVoice(Mock(), 12)
+        profile.answer("start", 0)
+        first = profile.engine.respond.call_args.kwargs["cancel"]
+        self.assertFalse(first.is_set())
+        profile.interrupt()
+        self.assertTrue(first.is_set())
+        with self.assertRaises(InterruptedError):
+            profile.answer("out of order", 0)
+        profile.answer("next", 1)
+        self.assertEqual(profile.engine.respond.call_count, 2)
+        self.assertFalse(profile.engine.respond.call_args.kwargs["cancel"].is_set())
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "optional voice extra")
+    def test_only_active_audio_within_preview_window(self):
+        import numpy as np
+        from lia.speech import Detector
+
+        with patch("lia.speech.runtime") as rt:
+            d = Detector()
+            rt.return_value.VoiceActivityDetectorDetected.return_value = True
+            rt.return_value.VoiceActivityDetectorEmpty.return_value = True
+            x = np.arange(480256 * 2, dtype="<i2")
+            raw = x.tobytes()
+            d.feed(raw[:517])
+            self.assertIsNone(d.preview())
+            d.feed(raw[517:])
+            self.assertLessEqual(len(d.buffer), 960000)
+            self.assertEqual(len(d.preview()), 128000)
+            np.testing.assert_array_equal(d.preview(), x[-128000:].astype("f") / 32768)
+            d.close()
+            self.assertIsNone(d.preview())
+            self.assertEqual(len(d.buffer), 0)

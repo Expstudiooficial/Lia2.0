@@ -95,3 +95,66 @@ class VoiceUI(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(asyncio.gather(*tasks), 5)
         self.assertFalse(panel.playing)
         self.assertEqual(panel.status.value, "Listening…")
+
+    async def test_cancel_before_microphone_start(self):
+        from lia.voice_ui import VoicePanel
+
+        app = SimpleNamespace(
+            engine=Mock(), page=Mock(), effort="low", conversation_id=3
+        )
+        panel = VoicePanel(app)
+        panel.mic = AsyncMock()
+
+        async def change_state():
+            await panel.lifecycle(SimpleNamespace(state=SimpleNamespace(value="hide")))
+            return True
+
+        panel.mic.has_permission.side_effect = change_state
+        await panel.switch(None)
+        panel.mic.start_recording.assert_not_awaited()
+        self.assertFalse(panel.running)
+        await panel.close()
+
+    async def test_caption_never_becomes_a_chat_message(self):
+        from lia.voice_ui import VoicePanel
+
+        app = SimpleNamespace(
+            engine=Mock(), page=Mock(), effort="low", conversation_id=5
+        )
+        panel = VoicePanel(app)
+        panel.running = True
+        panel.detector = Mock(active=True)
+        panel.mic = AsyncMock()
+        with patch("lia.voice_ui.transcribe", return_value="I have a") as decode:
+            await panel.preview([1], 0)
+            self.assertIn("I have a", panel.heard.value)
+            self.assertTrue(panel.heard.visible)
+            await panel.interrupt()
+            self.assertFalse(panel.heard.visible)
+            await panel.preview([1], 0)
+            self.assertEqual(decode.call_count, 1)
+        app.engine.respond.assert_not_called()
+        await panel.close()
+
+    async def test_selected_input_and_noise_setting(self):
+        from lia.voice_ui import VoicePanel
+
+        app = SimpleNamespace(
+            engine=Mock(), page=Mock(), effort="low", conversation_id=3
+        )
+        panel = VoicePanel(app)
+        config = panel.mic.configuration
+        panel.mic = AsyncMock()
+        panel.mic.configuration = config
+        dev = SimpleNamespace(id="21", label="Headset")
+        panel.mic.get_input_devices.return_value = [dev]
+        await panel.enumerate_mics()
+        panel.device.value = "21"
+        panel.clean.value = False
+        with patch("lia.voice_ui.Detector"):
+            await panel.switch(None)
+        self.assertIs(config.device, dev)
+        self.assertFalse(config.suppress_noise)
+        self.assertTrue(panel.device.disabled)
+        await panel.close()
+        self.assertFalse(panel.device.disabled)

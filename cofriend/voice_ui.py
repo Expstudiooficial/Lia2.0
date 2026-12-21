@@ -29,10 +29,11 @@ class VoicePanel:
         self.player = audio.Audio(on_state_change=self.state)
         self.detector = None
         self.closed = False
+        self.session = 0
         self.running = False
         self.playing = False
         self.done = asyncio.Event()
-        self.status = ft.Text("Microphone off", weight=ft.FontWeight.BOLD)
+        self.status = ft.Text("Microphone off", weight=ft.FontWeight.BOLD, expand=True)
         self.heard = ft.Text("", selectable=True)
         self.reply = ft.Text("", selectable=True)
         self.language = ft.Dropdown(
@@ -53,38 +54,79 @@ class VoicePanel:
                 for name in SPEAKERS
             ],
         )
-        self.toggle = ft.FilledButton(content="Start listening", on_click=self.switch)
+        self.previewing = self.partial = False
+        self.last_preview = self.last_meter = 0.0
+        self.devices = {}
+        self.device = ft.Dropdown(
+            label="Microphone",
+            value="default",
+            expand=True,
+            options=[ft.DropdownOption(key="default", text="System default")],
+        )
+        self.refresh = ft.IconButton(
+            ft.Icons.REFRESH, tooltip="Find microphones", on_click=self.enumerate_mics
+        )
+        self.clean = ft.Switch(label="Noise suppression", value=True)
+        self.speed = ft.Slider(
+            min=0.7, max=1.4, value=1.0, divisions=14, label="{value}×", expand=True
+        )
+        self.live = ft.Switch(label="Live captions", value=True)
+        self.level = ft.ProgressBar(
+            value=0, height=6, border_radius=6, color=ft.Colors.PRIMARY
+        )
+        self.log = ft.Column(tight=True, spacing=6)
+        self.toggle = ft.FilledButton(
+            content="Start listening", icon=ft.Icons.MIC_NONE, on_click=self.switch
+        )
         self.dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text("LIA Voice"),
             on_dismiss=self.close,
             content=ft.Column(
-                width=420,
+                width=460,
+                height=460,
                 tight=True,
                 scroll=ft.ScrollMode.AUTO,
+                spacing=12,
                 controls=[
-                    ft.Text(
-                        "Local audio · Transcripts stay in this chat. Use headphones to prevent echo.",
-                        size=12,
+                    ft.Row(
+                        [
+                            ft.Icon(ft.Icons.GRAPHIC_EQ, color=ft.Colors.PRIMARY),
+                            self.status,
+                        ]
                     ),
-                    self.language,
-                    self.voice,
-                    self.status,
+                    self.level,
                     self.heard,
                     self.reply,
                     ft.Row(
-                        wrap=True,
-                        controls=[
+                        [
                             self.toggle,
                             ft.OutlinedButton(
                                 content="Interrupt", on_click=self.interrupt
                             ),
                         ],
+                        wrap=True,
                     ),
+                    ft.Text(
+                        "Audio stays on this device. Final transcripts appear in this chat. Headphones help prevent echo.",
+                        size=12,
+                    ),
+                    ft.Divider(height=1),
+                    ft.Row([self.device, self.refresh]),
+                    ft.ResponsiveRow([self.language, self.voice], run_spacing=12),
+                    ft.Row([ft.Text("Speech rate", size=13), self.speed]),
+                    ft.Row([self.clean, self.live], wrap=True),
+                    self.log,
                 ],
             ),
             actions=[ft.TextButton(content="End session", on_click=self.finish)],
         )
+        self.language.col = self.voice.col = {"xs": 12, "sm": 6}
+        self.heard.visible = self.reply.visible = False
+        self.previous_lifecycle = getattr(
+            self.page, "on_app_lifecycle_state_change", None
+        )
+        self.previous_disconnect = getattr(self.page, "on_disconnect", None)
         self.page.on_app_lifecycle_state_change = self.lifecycle
         self.page.on_disconnect = self.close
 
@@ -93,8 +135,35 @@ class VoicePanel:
             self.status.value = text
             self.page.update()
 
+    async def enumerate_mics(self, e=None):
+        if self.running or self.closed:
+            return
+        try:
+            available = await self.mic.get_input_devices()
+            if self.running or self.closed:
+                return
+            self.devices = {str(d.id): d for d in available}
+            self.device.options = [
+                ft.DropdownOption(key="default", text="System default")
+            ]
+            for k, d in self.devices.items():
+                self.device.options.append(
+                    ft.DropdownOption(key=k, text=d.label or "Microphone " + k)
+                )
+            if self.device.value not in self.devices:
+                self.device.value = "default"
+            self.show("Microphone off")
+        except Exception:
+            self.show("Using the system microphone")
+
+    def configure(self, active):
+        for field in (self.device, self.refresh, self.clean, self.language):
+            field.disabled = active
+
     async def lifecycle(self, e):
-        if e.state.value in ("hide", "pause", "detach", "inactive") and self.running:
+        if e.state.value in ("hide", "pause", "detach", "inactive") and (
+            self.running or self.toggle.disabled
+        ):
             await self.stop()
 
     async def finish(self, e):
@@ -106,11 +175,15 @@ class VoicePanel:
             return
         self.closed = True
         await self.stop()
-        self.page.on_app_lifecycle_state_change = None
-        self.page.on_disconnect = None
+        self.page.on_app_lifecycle_state_change = self.previous_lifecycle
+        self.page.on_disconnect = self.previous_disconnect
+        # Release bound callbacks so Flet can collect both audio services.
+        self.player.on_state_change = None
+        self.mic.on_stream = None
         self.app.voice_panel = None
 
     async def stop(self):
+        self.session += 1
         self.running = False
         await self.interrupt()
         if self.detector:
@@ -119,11 +192,19 @@ class VoicePanel:
             try:
                 await self.mic.cancel_recording()
             except Exception:
-                await self.mic.stop_recording()
+                try:
+                    await self.mic.stop_recording()
+                except Exception:
+                    pass
+        self.configure(False)
+        self.level.value = 0
         self.toggle.content = "Start listening"
         self.show("Microphone off")
 
     async def switch(self, e):
+        if self.closed or self.toggle.disabled:
+            return
+        epoch = self.session
         if self.running:
             await self.stop()
             return
@@ -133,12 +214,20 @@ class VoicePanel:
             if not await self.mic.has_permission():
                 self.show("Allow microphone access in device settings.")
                 return
-            if self.closed:
+            if self.closed or self.session != epoch:
                 return
-            self.detector = Detector()
-            if not await self.mic.start_recording():
+            self.configure(True)
+            self.detector = await asyncio.to_thread(Detector)
+            if self.closed or self.session != epoch:
+                self.detector.close()
+                self.detector = None
+                return
+            config = self.mic.configuration
+            config.device = self.devices.get(self.device.value)
+            config.suppress_noise = self.clean.value
+            if not await self.mic.start_recording(configuration=config):
                 raise RuntimeError("The microphone could not start.")
-            if self.closed:
+            if self.closed or self.session != epoch:
                 await self.mic.cancel_recording()
                 return
             self.running = True
@@ -154,6 +243,9 @@ class VoicePanel:
 
     async def interrupt(self, e=None):
         self.model.interrupt()
+        if self.partial:
+            self.partial = False
+            self.heard.visible = False
         self.done.set()
         if self.playing:
             self.playing = False
@@ -175,11 +267,62 @@ class VoicePanel:
             await self.stop()
             return
         start, segments = self.detector.feed(e.chunk)
+        now = time.monotonic()
         if start:
+            self.last_preview = now - 0.75
             await self.interrupt()
+        if not self.running:
+            return
+        if now - self.last_meter >= 0.10:
+            import numpy as np
+
+            signal = np.frombuffer(
+                e.chunk[: len(e.chunk) // 2 * 2], dtype="<i2"
+            ).astype("f")
+            if signal.size:
+                self.level.value = min(1.0, float(np.sqrt(np.mean(signal**2))) / 6500)
+                self.last_meter = now
+                self.page.update()
+        if segments:
+            self.partial = False
+            self.heard.visible = False
+        elif (
+            self.live.value
+            and self.detector.active
+            and not self.previewing
+            and now - self.last_preview > 1.85
+        ):
+            snippet = self.detector.preview()
+            if snippet is not None and len(snippet) > 16000:
+                self.previewing = True
+                self.last_preview = now
+                self.page.run_task(self.preview, snippet, self.model.generation)
         for samples in segments:
             token = self.model.generation
             self.page.run_task(self.turn, samples, token)
+
+    async def preview(self, samples, token):
+        # A local sliding-window decode. Never send partial text to LIA.
+        try:
+            if not self.valid(token):
+                return
+            draft = transcript(
+                await asyncio.to_thread(transcribe, samples, self.language.value)
+            )
+            if (
+                self.valid(token)
+                and self.detector
+                and self.detector.active
+                and self.live.value
+                and draft
+            ):
+                self.heard.value = "… " + draft[-270:]
+                self.heard.visible = self.partial = True
+                self.page.update()
+        except (ValueError, RuntimeError, OSError):
+            pass
+        finally:
+            self.previewing = False
 
     def valid(self, t):
         return (
@@ -208,14 +351,35 @@ class VoicePanel:
             ):
                 self.show("Listening…")
                 return
+            self.partial = False
+            if self.reply.visible:
+                self.log.controls[0:0] = [
+                    ft.Text(self.previous_text, size=13, selectable=True),
+                    ft.Text("LIA · " + self.reply.value, size=13, selectable=True),
+                ]
+                del self.log.controls[6:]
+                self.reply.visible = False
             self.heard.value = "You · " + text
+            self.heard.visible = True
             if text.startswith("/"):
                 self.show("Type slash commands in chat.")
                 return
             self.show("Thinking…")
-            self.app._add_bubble("user", text, time.time())
-            result = await asyncio.to_thread(self.model.answer, text)
-            if self.app.conversation_id == self.model.conversation_id:
+            stamp = time.time()
+            limits = getattr(getattr(self.app, "shell", None), "limits", None)
+            from .deliberation import Limits
+
+            result = await asyncio.to_thread(
+                self.model.answer,
+                text,
+                t,
+                limits if isinstance(limits, Limits) else None,
+            )
+            if (
+                not self.closed
+                and self.app.conversation_id == self.model.conversation_id
+            ):
+                self.app._add_bubble("user", text, stamp)
                 self.app._add_bubble(
                     "lia", result.text, time.time(), message_id=result.message_id
                 )
@@ -224,11 +388,16 @@ class VoicePanel:
                 self.page.update()
             if not self.valid(t):
                 return
+            self.previous_text = self.heard.value
             self.reply.value = result.text[:540]
+            self.reply.visible = True
+            self.dialog.content.height = 580
             self.app.speaker = self.voice.value
             for phrase in phrases(result.text):
                 self.show("Preparing voice…")
-                audio, rate = await asyncio.to_thread(speak, phrase, self.app.speaker)
+                audio, rate = await asyncio.to_thread(
+                    speak, phrase, self.app.speaker, float(self.speed.value)
+                )
                 if not self.valid(t):
                     return
                 self.player.src = wav(audio, rate)

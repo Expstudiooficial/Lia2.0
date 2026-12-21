@@ -206,12 +206,40 @@ class Detector:
             raise ValueError("Silero could not start.")
         self.active = False
         self.pending = b""
+        self.buffer = bytearray()
+        self.received = 0
+        self.onset = 0
+
+    def _slice(self, start, end):
+        import numpy as np
+
+        offset = self.received - len(self.buffer) // 2
+        begin = max(offset, start)
+        finish = min(end, self.received)
+        if finish <= begin:
+            return np.empty(0, dtype="f")
+        return (
+            np.frombuffer(
+                self.buffer,
+                dtype="<i2",
+                count=finish - begin,
+                offset=(begin - offset) * 2,
+            ).astype("f")
+            / 32768
+        )
+
+    def preview(self):
+        if self.handle and self.active:
+            return self._slice(max(self.onset, self.received - 128000), self.received)
+        return None
 
     def close(self):
         if self.handle:
             self.lib.DestroyVoiceActivityDetector(self.handle)
             self.handle = None
             self.pending = b""
+            self.buffer.clear()
+            self.active = False
 
     def feed(self, chunk):
         import numpy as np
@@ -225,6 +253,12 @@ class Detector:
         phrases = []
         lib = self.lib
         for frame in np.frombuffer(buf[:complete], dtype="<i2").reshape(-1, 512):
+            # Feed gated audio to Silero only. Sending these zeroed frames to
+            # Whisper would also cut out fricatives and weak syllables.
+            self.buffer.extend(frame.tobytes())
+            self.received += 512
+            if len(self.buffer) > 960000:
+                del self.buffer[:32000]
             x = frame.astype("f") / 32768
             power = np.abs(np.fft.rfft(x)) ** 2 + 1e-14
             if np.exp(np.mean(np.log(power))) / np.mean(power) > 0.42:
@@ -233,16 +267,24 @@ class Detector:
                 self.handle, x.ctypes.data_as(abi.P), 512
             )
             active = bool(lib.VoiceActivityDetectorDetected(self.handle))
-            started |= active and not self.active
+            if active and not self.active:
+                self.onset = max(0, self.received - 10400)
+                started = True
             self.active = active
             while not lib.VoiceActivityDetectorEmpty(self.handle):
                 ptr = lib.VoiceActivityDetectorFront(self.handle)
                 try:
                     seg = ptr.contents
                     if 2400 <= seg.n <= 480000:
-                        phrases.append(
-                            np.ctypeslib.as_array(seg.samples, shape=(seg.n,)).copy()
-                        )
+                        raw = self._slice(seg.start - 2880, seg.start + seg.n + 1440)
+                        if len(raw) >= seg.n and len(raw) <= 480000:
+                            phrases.append(raw)
+                        else:
+                            phrases.append(
+                                np.ctypeslib.as_array(
+                                    seg.samples, shape=(seg.n,)
+                                ).copy()
+                            )
                 finally:
                     lib.DestroySpeechSegment(ptr)
                     lib.VoiceActivityDetectorPop(self.handle)

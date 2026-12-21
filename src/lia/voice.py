@@ -1,6 +1,7 @@
 """LIA Voice shares the caller's engine, templates, settings and chat history."""
 
 import re
+import threading
 from .reasoning import Effort
 
 
@@ -46,15 +47,29 @@ class LiaVoice:
         self.conversation_id = conversation_id
         self.effort = effort
         self.generation = 0
+        self._lock = threading.Lock()
+        self._cancel = threading.Event()
 
     def interrupt(self):
-        self.generation += 1
-        return self.generation
+        with self._lock:
+            self._cancel.set()
+            self._cancel = threading.Event()
+            self.generation += 1
+            return self.generation
 
-    def answer(self, text):
+    def answer(self, text, token=None, limits=None):
+        options = {}
+        if token is not None:
+            with self._lock:
+                if token != self.generation:
+                    raise InterruptedError("Interrupted voice turn")
+                options["cancel"] = self._cancel
+        if limits is not None:
+            options["limits"] = limits
         return self.engine.respond(
             text,
             effort=self.effort,
             conversation_id=self.conversation_id,
             store_as=text,
+            **options,
         )
