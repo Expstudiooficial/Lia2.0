@@ -6,6 +6,7 @@ import random
 
 from .genres import GENRES, spans
 from .score import Note, DRUMS, smooth
+from .phrasing import rhythm_part, fit_line, line_ticks
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,7 @@ def plan(song):
         rng = random.Random(f"{song.seed}/{name}/{version}")
         prog = main if name in ("verse", "intro", "outro") else rng.choice(g.changes)
         prior = (51, 56, 60, 65)
+        tail = None
         h = hook.copy()
         if version:
             rng.shuffle(h)
@@ -134,6 +136,10 @@ def plan(song):
                 line.append(
                     octave(p, center if not line else 0.48 * line[-1] + 0.52 * center)
                 )
+            if song.arranger >= 3:
+                line = fit_line(line, tail, center, chord, i == n - 1)
+                # The motif may contain more pitches than the performed line.
+                tail = line[min(len(g.phrase) - 1, len(line) - 1)]
             yield Bar(
                 name,
                 pos,
@@ -209,7 +215,15 @@ def arrange_song(s):
 
         # Chord player uses different fret/picking velocities and stroke direction.
         chord = b.chord
-        pattern = (0,) if cadence else g.chords
+        pattern = (
+            (0,)
+            if cadence
+            else (
+                rhythm_part(s, b, "chords", g.chords, count)
+                if g.gesture in ("strum", "pick", "comp", "gate", "chop")
+                else g.chords
+            )
+        )
         for j, k in enumerate(pattern):
             if thin and j % 2 and g.gesture != "pick":
                 continue
@@ -256,7 +270,7 @@ def arrange_song(s):
                 )
         # Bass players anticipate the following harmony and walk into it.
         if not thin or b.index % 2 == 0:
-            low = (0,) if cadence or thin else g.low
+            low = (0,) if cadence or thin else rhythm_part(s, b, "bass", g.low, count)
             for j, k in enumerate(low):
                 bass = octave(b.root, 40)
                 if song_walk := s.style in ("jazz", "ska", "blues", "waltz"):
@@ -277,7 +291,7 @@ def arrange_song(s):
                     0.276,
                 )
         # Perform the hook, leave some space, and answer it with another section.
-        lead = g.phrase
+        lead = rhythm_part(s, b, "lead", g.phrase, count)
         if s.energy > 68 and not thin:
             lead = tuple(sorted(set(lead) | {1, count - 3}))
         if cadence:
@@ -296,7 +310,7 @@ def arrange_song(s):
                     g.lead,
                     k,
                     max(1.15, span * 0.96),
-                    b.motif[j],
+                    b.motif[j % len(b.motif)],
                     (0.105 if s.singer else 0.205) * (0.8 if s.parts else 1),
                     0.12,
                 )
@@ -350,16 +364,28 @@ def arrange_song(s):
             line = (
                 (0, 4, 7) if g.meter == 3 else ((0, 3, 6, 10) if chorus else (0, 6, 10))
             )
+            if s.arranger >= 3:
+                line = line_ticks(s, b, lyrics, sung, count)
             for j, k in enumerate(line):
                 if k >= clip:
                     break
-                if b.index % 4 == 3 and j == len(line) - 1:
+                if s.arranger < 3 and b.index % 4 == 3 and j == len(line) - 1:
                     break
                 span = (line[j + 1] if j + 1 < len(line) else count) - k
                 lyric = lyrics[sung % len(lyrics)]
                 p = b.motif[j]
                 vol = 0.36 * (1 - 0.12 * (j == len(line) - 1))
-                hit("singer", "singer", k, span * 0.93, p, vol, 0, 0, lyric)
+                sustain = 0.93
+                if s.arranger >= 3:
+                    end = j == len(line) - 1
+                    breath = end and (b.end or b.index % 2 == 1)
+                    sustain = 0.77 if breath else 0.89 if end else 0.97
+                    vol *= 0.84 + 0.23 * math.sin(math.pi * (j + 0.5) / len(line))
+                    if k % 4 == 0:
+                        vol *= 1.08
+                    if breath and len(line) > 1:
+                        p = min((octave(c, p) for c in chord), key=lambda c: abs(c - p))
+                hit("singer", "singer", k, span * sustain, p, vol, 0, 0, lyric)
                 if s.harmonies and (chorus or b.index % 2 or len(bars) <= 2):
                     harmony_note = min(
                         (octave(c, p + 4) for c in chord), key=lambda c: abs(c - p - 4)
@@ -368,7 +394,7 @@ def arrange_song(s):
                         "singer",
                         "singer",
                         k,
-                        span * 0.89,
+                        span * (sustain * 0.94 if s.arranger >= 3 else 0.89),
                         harmony_note,
                         0.13,
                         0.34,
@@ -382,7 +408,7 @@ def arrange_song(s):
                 if not b.end:
                     continue
             kick = sorted(
-                set(g.kick)
+                set(rhythm_part(s, b, "drums", g.kick, count))
                 | ({(kit * 3 + 1) % count} if kit else set())
                 | ({count - 2} if s.energy >= 75 else set())
             )
@@ -398,6 +424,15 @@ def arrange_song(s):
                     else "snare"
                 )
             )
+            if (
+                s.arranger >= 3
+                and not thin
+                and b.index % 2
+                and g.snare
+                and s.style not in {"house", "techno", "electronic", "trance"}
+            ):
+                # A quiet drag leading into a backbeat.
+                hit("drums", back, max(0, g.snare[-1] - 1.5), 0.72, 38, 0.079, -0.15)
             for k in g.snare:
                 if not thin:
                     hit("drums", back, k, 1.8, 38, 0.36, -0.09, 0.009)
@@ -436,6 +471,24 @@ def arrange_song(s):
     if s.lift and not any(e.section == "chorus" for e in events):
         raise ValueError("No chorus here. Try a longer song or specify verse chorus.")
     events.sort(key=lambda e: e.start)
+    if s.arranger >= 3:
+        # Motifs may drop notes for breathing. Check the surviving phrase for
+        # register breaks again before applying the listener's note edits.
+        prev = None
+        for idx, n in enumerate(events):
+            if n.track != "lead":
+                continue
+            if prev is not None and abs(n.pitch - prev) > 12:
+                target = min(
+                    (
+                        n.pitch + 12 * k
+                        for k in range(-2, 3)
+                        if 49 <= n.pitch + 12 * k <= 85
+                    ),
+                    key=lambda p: abs(p - prev),
+                )
+                n = events[idx] = replace(n, pitch=target)
+            prev = n.pitch
     if s.smooth_harmony:
         events = smooth(events)
     edits = dict(s.notes)

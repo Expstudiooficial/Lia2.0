@@ -23,7 +23,7 @@ def change(q, s):
     ):
         return replace(
             s,
-            arranger=2,
+            arranger=max(2, s.arranger),
             energy=max(
                 0, min(100, s.energy + (-25 if "less" in q or "calmer" in q else 25))
             ),
@@ -36,7 +36,7 @@ def change(q, s):
     ):
         if not s.singer:
             raise ValueError("Choose a singer before adding harmonies.")
-        return replace(s, arranger=2, harmonies=q.startswith("add"))
+        return replace(s, arranger=max(2, s.arranger), harmonies=q.startswith("add"))
     if q in ("extend the ending", "extend the outro", "make the ending longer"):
         return replace(s, seconds=s.seconds + 8, outro=s.outro + 8)
     m = re.fullmatch(
@@ -57,7 +57,7 @@ def change(q, s):
         r"(?:set )?(?:the )?(swing|energy|width|stereo width)(?: to)? (\d{1,3})%?", q
     )
     if m:
-        return replace(s, arranger=2, **{m[1].split()[-1]: int(m[2])})
+        return replace(s, arranger=max(2, s.arranger), **{m[1].split()[-1]: int(m[2])})
     m = re.fullmatch(
         r"(?:set |make |turn )?(?:the )?("
         + "|".join(TRACKS)
@@ -81,7 +81,7 @@ def change(q, s):
         if value > 200:
             raise ValueError("Use 0–200 percent.")
         levels[track] = value
-        return replace(s, arranger=2, levels=tuple(levels.items()))
+        return replace(s, arranger=max(2, s.arranger), levels=tuple(levels.items()))
     m = re.fullmatch(
         r"(?:add|insert) (?:an? )?(\w+) (after|before) (?:the )?(?:(first|second|third|last) )?(\w+)",
         q,
@@ -100,7 +100,7 @@ def change(q, s):
         blocks.insert(i + (m[2] == "after"), (m[1], 0, seconds * s.bpm / 60))
         return replace(
             s,
-            arranger=2,
+            arranger=max(2, s.arranger),
             outro=0,
             seconds=s.seconds + seconds,
             form=tuple(a for a, _, _ in blocks),

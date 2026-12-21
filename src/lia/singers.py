@@ -31,9 +31,11 @@ WORDS = {
 
 
 def select(q,style,seed,previous,syllables):
+    line = re.search(r"\b(?:sing|lyrics) (.+)$",q)
+    if line:
+        q=q[:line.start()].strip()
     if re.search(r"\b(?:instrumental|no vocals?|without vocals?|remove (?:the )?singer)\b",q):
         return "",()
-    line = re.search(r"\b(?:sing|lyrics) (.+)$",q)
     requested=re.search(r"\b(?:kokoro|singer|voice) (?:named )?([a-z]{2}_[a-z]+)\b",q)
     if requested and requested[1] not in SPEAKERS:raise ValueError(MENU)
     kokoro=requested[1] if requested else "af_heart" if re.search(r"\bkokoro\b",q) else previous if previous in SPEAKERS and line else ""
@@ -66,11 +68,11 @@ def select(q,style,seed,previous,syllables):
     return previous,syllables
 
 
-def sing(name, syllable, t, hz, duration):
+def sing(name, syllable, t, hz, duration, gesture=None):
     import numpy as np
     if name in SPEAKERS:
         from .pitched_voice import pitched
-        return pitched(name,syllable,t,hz,duration)
+        return pitched(name,syllable,t,hz,duration,gesture)
     i = VOICES.index(name)
     register = i%6
     family = (i%18)//6
@@ -83,6 +85,8 @@ def sing(name, syllable, t, hz, duration):
         hz /= 2
     vibrato = np.sin(2*np.pi*(4.4+.22*register+.13*family)*t)*np.minimum(1,t*4)
     phase = 2*np.pi*hz*(t-.0023*(1-np.exp(-34*t))) + hz*(.0011+.00044*family)*vibrato
+    if gesture is not None:
+        phase = gesture.phase(t,hz,duration)
     word = WORDS.get(syllable)
     vowel = VOWELS[word[0] if word else SYLLABLES[syllable]]
     glide = np.clip((t/duration-.42)*2.6,0,1) if word else 0
@@ -112,4 +116,6 @@ def sing(name, syllable, t, hz, duration):
             result = result*(1-onset)+.15*onset*np.diff(hiss,prepend=0)
         if syllable.startswith(("b","g","d")):
             result *= np.minimum(1,t*75)
+    if gesture is not None:
+        envelope *= gesture.gain(t,duration)
     return np.tanh(result)*envelope

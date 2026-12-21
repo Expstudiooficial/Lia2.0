@@ -45,7 +45,7 @@ def source(name, word):
     return x / peak, rate, period, np.array(sorted(marks)), anchor
 
 
-def pitched(name, word, t, hz, duration):
+def pitched(name, word, t, hz, duration, gesture=None):
     import numpy as np
 
     x, rate, period, marks, center = source(name, word)
@@ -74,14 +74,17 @@ def pitched(name, word, t, hz, duration):
         out[i : i + 2 * radius] += pad[mark : mark + 2 * radius] * window
         weights[i : i + 2 * radius] += window
         sec = pos / rate
-        pos += rate / (
-            hz
-            * (
-                1
-                + 0.012 * min(1, sec * 4) * np.sin(2 * np.pi * 5.25 * sec)
-                - 0.025 * np.exp(-28 * sec)
+        if gesture is not None:
+            pos += rate / (hz * gesture.ratio(sec, duration))
+        else:
+            pos += rate / (
+                hz
+                * (
+                    1
+                    + 0.012 * min(1, sec * 4) * np.sin(2 * np.pi * 5.25 * sec)
+                    - 0.025 * np.exp(-28 * sec)
+                )
             )
-        )
     out = (out / np.maximum(weights, 0.1))[radius : radius + n]
     # Preserve unvoiced consonants at either end.
     k = min(n // 5, len(x) // 6, rate // 20)
@@ -89,4 +92,7 @@ def pitched(name, word, t, hz, duration):
         v = np.linspace(0, 1, k)
         out[:k] = x[:k] * (1 - v) + out[:k] * v
         out[-k:] = x[-k:] * v + out[-k:] * (1 - v)
-    return np.interp(t * rate, np.arange(n), out) * 0.91
+    resampled = np.interp(t * rate, np.arange(n), out) * 0.91
+    if gesture is not None:
+        resampled *= gesture.gain(t, duration)
+    return resampled

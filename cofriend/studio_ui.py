@@ -325,7 +325,7 @@ class Editor:
                         replace(
                             p,
                             style=e.control.value,
-                            arranger=2,
+                            arranger=max(2, p.arranger),
                             bpm=GENRES[e.control.value].bpm,
                         )
                     ),
@@ -338,7 +338,9 @@ class Editor:
                     value=p.energy,
                     label="{value}%",
                     on_change_end=lambda e: self.change(
-                        replace(p, arranger=2, energy=int(e.control.value))
+                        replace(
+                            p, arranger=max(2, p.arranger), energy=int(e.control.value)
+                        )
                     ),
                 ),
                 ft.Switch(
@@ -346,7 +348,9 @@ class Editor:
                     value=p.harmonies,
                     disabled=not p.singer,
                     on_change=lambda e: self.change(
-                        replace(p, arranger=2, harmonies=e.control.value)
+                        replace(
+                            p, arranger=max(2, p.arranger), harmonies=e.control.value
+                        )
                     ),
                 ),
             ]

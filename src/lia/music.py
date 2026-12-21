@@ -68,7 +68,7 @@ class Song:
     reverb: int = 50
     compression: int = 50
     treble: int = 50
-    arranger: int = 2
+    arranger: int = 3
     energy: int = 50
     levels: tuple = ()
     harmonies: bool = False
@@ -79,7 +79,7 @@ class Song:
     def __post_init__(self):
         if (
             type(self.arranger) is not int
-            or self.arranger not in (1, 2)
+            or self.arranger not in (1, 2, 3)
             or (
                 self.arranger == 1
                 and self.style
@@ -162,19 +162,33 @@ def duration(q, default):
 
 
 def parse(text, last=None):
-    q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?")).replace("lo-fi", "lofi")
+    q = re.sub(r"\s+", " ", text.lower().strip().rstrip(".!?"))
     if last:
         from .song_edit import change
 
         edited = change(q, last)
         if edited is not None:
             return edited
-    # Aliases apply to genre words, never to the lyric or illustration brief.
-    q = re.sub(
-        r"\b(?:" + "|".join(re.escape(k) for k in STYLE_NAMES) + r")\b",
-        lambda m: STYLE_NAMES[m[0]],
-        q,
+    # Keep lyrics and visual subjects literal. In particular, "swing 40"
+    # is a timing control while "swing" by itself is a genre.
+    head, marker, tail = (
+        re.split(r"\b(about|sing|lyrics)\b", q, maxsplit=1)
+        if re.search(r"\b(?:about|sing|lyrics)\b", q)
+        else (q, "", "")
     )
+    head = re.sub(
+        r"\b(?:" + "|".join(re.escape(k) for k in STYLE_NAMES) + r")\b",
+        lambda m: (
+            m[0]
+            if m[0] == "swing"
+            and re.match(
+                r" +\d+%?(?= |$)(?! *(?:bpm|sec|minute|mins))", head[m.end() :]
+            )
+            else STYLE_NAMES[m[0]]
+        ),
+        head,
+    )
+    q = head + marker + tail
     if last:
         cue = re.fullmatch(
             r"animate layer (\d+) (float|orbit|pulse|still)(?: from beat (\d+))?", q
@@ -261,8 +275,24 @@ def parse(text, last=None):
             )
         ):
             return None
+    vocal_mark = re.search(r"(?:^| )(?:sing|lyrics) ", q)
+    if vocal_mark:
+        header, vocal, line = (
+            q[: vocal_mark.start()],
+            vocal_mark[0],
+            q[vocal_mark.end() :],
+        )
+    else:
+        header, vocal, line = q, "", ""
+    subject = re.search(
+        r"\babout ([a-z -]{1,60}?)(?= (?:with (?:a |an )?(?:female |male |kokoro )?(?:piano|guitar|strings|drums|bells|flute|singer|vocals?|voice|marimba|choir)\b|seed\b|singer\b|voice\b|wav\b|mp4\b|\d)|$)",
+        header,
+    )
+    if subject:
+        header = header[: subject.start()] + header[subject.end() :]
+    header = " ".join(header.split())
     if re.search(
-        r"\b(?:words|code|script|playlist|player|app|video game)\b", q
+        r"\b(?:words|code|script|playlist|player|app|video game)\b", header
     ) or q.endswith("lyrics"):
         if not command and not re.search(r"\b(lyrics|words)\b", q):
             return None
@@ -274,6 +304,7 @@ def parse(text, last=None):
         r"\b(?:not|never|don't|how to|that plays|that makes)\b", q
     ):
         return None
+    q = header
     edit = bool(
         re.fullmatch(EDIT, q)
         or re.match(r"(remix|variation|make it|remove the drums)\b", q)
@@ -358,11 +389,10 @@ def parse(text, last=None):
         r"\bseed (\d+)",
         secrets.randbits(32) if q in ("variation", "remix it", "remix") else base.seed,
     )
-    singer, syllables = select(q, style, seed, base.singer, base.syllables)
-    theme = re.search(
-        r"\babout ([a-z -]{1,60}?)(?= (?:with|seed|singer|voice|sing|lyrics|wav|mp4|\d)|$)",
-        q,
+    singer, syllables = select(
+        (q + vocal + line).strip(), style, seed, base.singer, base.syllables
     )
+    theme = subject
     form = tuple(re.findall(r"\b(" + "|".join(SECTIONS) + r")\b", brief))
     if form == ("instrumental",):
         form = ()
@@ -395,10 +425,10 @@ def parse(text, last=None):
         form=form or base.form,
         spans=() if form else base.spans,
         energy=energy,
-        swing=number(r"\bswing (\d+)", base.swing),
+        swing=number(r"\bswing (\d+)%?(?= |$)", base.swing),
         harmonies=base.harmonies
         or bool(re.search(r"\b(?:harmony vocals|harmonies|backing vocals)\b", brief)),
-        arranger=base.arranger if style == base.style else 2,
+        arranger=base.arranger if style == base.style else max(2, base.arranger),
     )
 
 
@@ -680,22 +710,45 @@ def compose(song, events=None, cancel=None):
         events = score(song)
     from .orchestra import KINDS, voice
 
+    from .performance import vocals, touch
+
+    events = list(events)
+    directions = vocals(song, events) if song.arranger >= 3 else {}
+    phrased = None
+    if directions and len(song.syllables) > 1 and "_" in song.singer:
+        from .phrase_voice import Part
+
+        phrased = Part(song)
     noise = np.random.default_rng(song.seed)
     beat = 60 / song.bpm
     n = RATE * song.seconds
     mix = np.zeros((n, 2), dtype=np.float32)
     mellow = song.style in ("ambient", "lofi")
-    for e in events:
+    for index, e in enumerate(events):
         if cancel and cancel.is_set():
             raise InterruptedError("Cancelled")
         length, volume, pan, kind, pitch = e.length, e.volume, e.pan, e.kind, e.pitch
         i = int(e.start * RATE)
         t = np.arange(min(n - i, int(length * RATE))) / RATE
+        if not len(t):
+            continue
+        if song.arranger >= 3 and (kind in KINDS or kind in DRUMS):
+            # An unrelated mute must never reseed another player's transients.
+            noise = np.random.default_rng([song.seed, i, sum(map(ord, kind))])
         p = 2 * np.pi * 440 * 2 ** ((pitch - 69) / 12) * t
         if kind in KINDS:
             x = voice(kind, t, p, 440 * 2 ** ((pitch - 69) / 12), noise, length)
+        elif kind == "singer" and phrased is not None:
+            x = phrased.sing(e, t, directions[index])
         elif kind == "singer":
-            x = sing(song.singer, e.lyric, t, 440 * 2 ** ((pitch - 69) / 12), length)
+            x = sing(
+                song.singer,
+                e.lyric,
+                t,
+                440 * 2 ** ((pitch - 69) / 12),
+                length,
+                directions.get(index),
+            )
         elif kind in (
             "strings",
             "piano",
@@ -751,6 +804,8 @@ def compose(song, events=None, cancel=None):
             x = np.sin(
                 p + (0.65 if mellow else 1.7) * np.sin(2 * p) * np.exp(-9 * t)
             ) * np.exp(-3.7 * t)
+        if song.arranger >= 3 and kind in DRUMS:
+            x = touch(kind, x, RATE)
         x *= volume * np.minimum(1, t * 350) * np.clip((length - t) * 45, 0, 1)
         mix[i : i + len(t), 0] += x * (1 - pan)
         mix[i : i + len(t), 1] += x * (1 + pan)
