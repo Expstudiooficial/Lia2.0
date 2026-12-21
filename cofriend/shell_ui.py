@@ -338,7 +338,7 @@ class Shell:
         )
 
     def resize(self):
-        w = int(self.page.width or 1100)
+        w = int(getattr(self.page, "width", None) or 1100)
         compact = w < 850
         if getattr(self, "compact", None) != compact:
             self.compact = compact
