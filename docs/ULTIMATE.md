@@ -1,5 +1,13 @@
 # LIA and Cofriend engineering record
 
+## Using Alpha 25 and Cofriend 1.5
+
+* **Chat** — Try “Mia put a blue key in a box. The box is in the hall.” Then ask “Where is the key?” Give a correction or move the box. Select Reasoning to inspect the route and checks. The sliders beside the composer open the local search limits. Larger limits permit more work only when there is a matching solver.
+* **Code** — Choose a folder you trust. Search files or symbols, review the proposed diff and approve writes separately from tests. A project test or Git command can execute code with your account’s permissions. The folder filter is not a sandbox.
+* **Music** — Send `/music jazz 21s 138 bpm wav seed 91`, choose Edit in Studio, then Piano roll. Select a track and page through two bars at a time. Tap a blank cell to add a note. Change pitch, start, duration or velocity, preview the bars and use Render copy to keep the original. Edits work against a generated score. Imported recordings do not become editable notes.
+* **Image** — Try `/image lighthouse at sunset square seed 12`. Reopen the project to adjust supported layers. Mesh export is available for supported 3D subjects. Illustrations use procedural builders, so unusual prompts may omit details.
+* **Voice** — Install the optional speech pack on a supported desktop, select a microphone and try live captions. Playback can be interrupted. Kokoro vocal tracks are synthesized and lyrics can be hard to understand. The core text engine works offline without these models.
+
 ## Starting point
 
 Public Alpha 24 at fe81c54 and private e972374 use the same procedural engine. The public Python wheel has the starter library. Cofriend stages the expanded packs with the public core. The CLI, native interface and LIA Voice call LiaEngine.respond. The full public app is in cofriend, private native sources are under src/lia. The text engine remains standard-library Python. The existing external speech layer uses Kokoro, Whisper and Silero. No new learned dependencies are planned. NTOC.md stays unchanged.

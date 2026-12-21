@@ -90,7 +90,7 @@ jobs:
 
           Extract Studio-projects.zip and run \`python -m lia.projects lofi.json\` to recreate Harbor. Try /image template character/fox/crown square night seed 7. See the [guide and limitations](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/studio/README.md).
 
-          Use /why in chat to inspect the last reply. Cofriend app downloads have their own release tracks.
+          Alpha 25 adds conversation checkpoints, story tracking, bounded solvers, layered scenes, 34 music styles and editable scores. Read the [release guide](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/ULTIMATE.md). Use /why in chat to inspect the last reply. Cofriend app downloads have their own release tracks.
           NOTES
           tag="lia-v$LIA_RELEASE_VERSION"
           gh release create "$tag" "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Flight.mp4 Studio-projects.zip Harbor.mp4 Harbor.mid SHA256SUMS.txt \
