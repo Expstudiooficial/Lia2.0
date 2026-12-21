@@ -151,7 +151,7 @@ def conversation(q, raw, context, prior, state, say):
 
         return say(MENU["calc"].start, "how_to_code")
     if match(
-        r"(?:what time|when|what day) (?:will|is|does|do|are|can) (?:my|our|your) [a-z ]{1,40} (?:call|phone|come|visit|text|arrive|return|leave|reply|show up|wake up|be here|going to call)(?: [a-z ]{1,30})?"
+        r"(?:what time|when|what day) (?:will|does|do|can) (?:my|our|your) [a-z ]{1,40} (?:call|phone|come|visit|text|arrive|return|leave|reply|show up|wake up|be here|going to call)(?: [a-z ]{1,30})?"
     ):
         return say(
             "I don't have their schedule. Did they mention a date, time or time zone?",
