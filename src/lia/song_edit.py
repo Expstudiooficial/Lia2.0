@@ -13,6 +13,22 @@ def change(q, s):
         .removeprefix("keep the melody but ")
     )
     q = re.sub(r"\b(?:this|the|my) (?:song|music|track)\b", "it", q)
+    if q in {"reset notes", "reset piano roll", "clear note edits"}:
+        return replace(s, notes=(), edits=(), added=())
+    if m := re.fullmatch(
+        r"(?:add|insert) (?:a )?(lead|bass|pad|piano|guitar) note (\d+) (?:at|on) beat (\d+)(?: for (\d+) beats?)?",
+        q,
+    ):
+        from .piano_roll import insert
+
+        return insert(
+            s,
+            m[1],
+            (int(m[3]) - 1) * 4,
+            int(m[2]),
+            int(m[4] or "1") * 4,
+            kind=m[1] if m[1] in ("piano", "guitar") else "piano",
+        )
     if q in (
         "make it more energetic",
         "more energy",

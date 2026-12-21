@@ -139,7 +139,16 @@ def unpack_spec(data):
             d["backdrop"] = picture(d["backdrop"])
         for k in ("parts", "syllables", "form", "muted", "spans"):
             d[k] = tuple(d.get(k, ()))
-        for k in ("swaps", "versions", "notes", "gains", "motion", "levels"):
+        for k in (
+            "swaps",
+            "versions",
+            "notes",
+            "gains",
+            "motion",
+            "levels",
+            "edits",
+            "added",
+        ):
             d[k] = tuple(tuple(x) for x in d.get(k, ()))
         d.setdefault("arranger", 1)
         s = Song(**d)

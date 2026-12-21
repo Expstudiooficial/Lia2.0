@@ -96,3 +96,22 @@ class EditorTests(unittest.TestCase):
         editor.export(None)
         self.assertFalse(self.messages)
         self.assertFalse(self.app._busy)
+
+    def test_roll_and_mixer(self):
+        from lia.piano_roll import entries, edit
+
+        song = parse("/music rock 14s seed 1 wav")
+        self.engine._context.update(song=song, last_intent="music")
+        editor = Editor(self.app)
+        editor.switch("Piano roll")
+        key = editor.sheet.key
+        self.assertIsNotNone(key)
+        editor.sheet.commit(lambda: edit(editor.p, key, pitch=73))
+        self.assertEqual(
+            next(n.note.pitch for n in entries(editor.p) if n.key == key), 73
+        )
+        editor.history(True)
+        self.assertEqual(editor.p, song)
+        for view in ("Voice", "Effects", "Arrange", "Piano roll"):
+            editor.switch(view)
+            self.assertTrue(editor.body.controls)

@@ -24,7 +24,7 @@ def stage(target, full=True):
         dirs_exist_ok=True,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.db", "packs"),
     )
-    for name in ("app_features", "gui", "reactions", "workbench", "studio_ui", "voice_ui", "shell_ui", "code_ui"):
+    for name in ("app_features", "gui", "reactions", "workbench", "studio_ui", "voice_ui", "shell_ui", "code_ui", "sheet_ui"):
         shutil.copyfile(ROOT / (name + ".py"), lia / (name + ".py"))
     if full:
         source = ROOT / "packs"

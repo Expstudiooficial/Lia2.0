@@ -790,8 +790,8 @@ def player(app, path):
 
             old = getattr(app, "_playing", None)
             if old:
-                await old.stop()
-                app.page.services.remove(old)
+                old.on_state_change = None
+                await old.release()
             app._playing = None
             if old and getattr(app, "_play_path", None) == path:
                 app._play_path = None
@@ -808,7 +808,6 @@ def player(app, path):
             )
             app._play_path = path
             app._playing = sound
-            app.page.services.append(sound)
             app.page.update()
             await sound.play()
         except Exception:

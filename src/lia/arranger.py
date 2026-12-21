@@ -154,7 +154,7 @@ def plan(song):
             )
 
 
-def arrange_song(s):
+def arrange_song(s, *, indexed=False):
     g = GENRES[s.style]
     unit = 60 / s.bpm
     feel = g.feel if s.swing < 0 else s.swing / 600
@@ -494,9 +494,21 @@ def arrange_song(s):
     edits = dict(s.notes)
     if any(i < 0 or i >= len(events) for i in edits):
         raise ValueError("Note index outside this score.")
+    if edits:
+        events = [
+            replace(e, pitch=edits[i]) if i in edits else e
+            for i, e in enumerate(events)
+        ]
+    if indexed or s.edits or s.added:
+        from .piano_roll import apply
+
+        editable = apply(s, events)
+        if indexed:
+            return editable
+        events = [x.note for x in editable]
     result = [
-        replace(e, pitch=edits[i]) if i in edits else e
-        for i, e in enumerate(events)
+        e
+        for e in events
         if (not s.solo or s.solo == e.track) and e.track not in s.muted and e.volume > 0
     ]
     if not result:

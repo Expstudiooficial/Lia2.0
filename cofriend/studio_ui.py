@@ -55,10 +55,15 @@ class Editor:
         self.chat = app.conversation_id
         engine = app.engine
         self.ctx = engine.studio_snapshot(self.chat)
+        from .sheet_ui import Sheet
+
+        self.sheet = Sheet(self)
+        self.pane = "Arrange"
         self.cancel = threading.Event()
-        self.body = ft.Column(width=540, tight=True, scroll=ft.ScrollMode.AUTO)
+        self.body = ft.Column(width=670, tight=True, scroll=ft.ScrollMode.AUTO)
         self.dialog = ft.AlertDialog(
             title=ft.Text("Creative Studio"),
+            on_dismiss=self.dismiss,
             content=self.body,
             actions=[ft.TextButton(content="Close", on_click=self.close)],
         )
@@ -71,12 +76,19 @@ class Editor:
             or self.ctx.get("song")
         )
 
-    def close(self, e=None):
+    def dismiss(self, e=None):
+        self.sheet.halt()
         self.cancel.set()
+        self.generation += 1
+
+    def close(self, e=None):
+        self.dismiss()
         self.generation += 1
         self.page.pop_dialog()
 
     def pick(self, p):
+        self.sheet.halt()
+        self.pane = "Arrange"
         self.p = p
         self.past = []
         self.future = []
@@ -86,12 +98,21 @@ class Editor:
     def change(self, p):
         if p == self.p:
             return
+        self.sheet.halt()
+        if not isinstance(p, Picture) and (p.edits or p.added):
+            try:
+                score(p)
+            except ValueError as exc:
+                self.sheet.error = str(exc)
+                self.app._snack(str(exc))
+                return
         self.past = (self.past + [self.p])[-16:]
         self.future = []
         self.p = p
         self.show()
 
     def history(self, undo):
+        self.sheet.halt()
         src, dest = (self.past, self.future) if undo else (self.future, self.past)
         if src:
             dest.append(self.p)
@@ -102,10 +123,19 @@ class Editor:
         self.close()
         self.app._prefill(text)
 
+    def switch(self, mode):
+        self.sheet.halt()
+        self.pane = mode
+        self.show()
+
     def show(self):
         self.generation += 1
         controls = self.body.controls
         controls.clear()
+        song = self.p is not None and not isinstance(self.p, Picture)
+        self.dialog.title.value = (
+            "Pulse Studio" if song else "Prism Studio" if self.p else "Creative Studio"
+        )
         buttons = []
         for key, label, prompt in (
             (
@@ -124,32 +154,50 @@ class Editor:
                     ),
                 )
             )
+        if song:
+            buttons = [
+                (
+                    ft.FilledTonalButton(
+                        content=name, on_click=lambda e, v=name: self.switch(v)
+                    )
+                    if self.pane == name
+                    else ft.TextButton(
+                        content=name, on_click=lambda e, v=name: self.switch(v)
+                    )
+                )
+                for name in (
+                    ("Arrange", "Piano roll", "Voice", "Effects")
+                    if self.p.arranger >= 2
+                    else ("Arrange", "Voice", "Effects")
+                )
+            ]
         controls.append(ft.Row(wrap=True, controls=buttons))
-        controls.append(
-            ft.Row(
-                wrap=True,
-                controls=[
-                    ft.OutlinedButton(
-                        content=name, on_click=lambda e, q=prompt: self.command(q)
-                    )
-                    for name, prompt in (
-                        ("Archipelago", "/image islands sunset"),
-                        ("Canyon", "/image canyon dawn"),
-                        ("Bossa nova", "/music bossa g major 16s wav"),
-                        ("Reggae", "/music reggae c major 16s wav"),
-                        ("Film score", "/music cinematic 20s wav"),
-                        ("Lake print", "/image pagoda sunset"),
-                        ("Jellyfish", "/image jellyfish night"),
-                        ("Sculta", "/image 3d teal orrery square 2k"),
-                        ("Sculpture", "/image 3d gold metal knot night"),
-                        ("Swing", "/music jazz 16s wav"),
-                        ("Fingerstyle", "/music folk g major 16s wav"),
-                        ("Chiptune", "/music arcade 16s wav"),
-                        ("Chamber", "/music classical 16s wav"),
-                    )
-                ],
+        if not self.p:
+            controls.append(
+                ft.Row(
+                    wrap=True,
+                    controls=[
+                        ft.OutlinedButton(
+                            content=name, on_click=lambda e, q=prompt: self.command(q)
+                        )
+                        for name, prompt in (
+                            ("Archipelago", "/image islands sunset"),
+                            ("Canyon", "/image canyon dawn"),
+                            ("Bossa nova", "/music bossa g major 16s wav"),
+                            ("Reggae", "/music reggae c major 16s wav"),
+                            ("Film score", "/music cinematic 20s wav"),
+                            ("Lake print", "/image pagoda sunset"),
+                            ("Jellyfish", "/image jellyfish night"),
+                            ("Sculta", "/image 3d teal orrery square 2k"),
+                            ("Sculpture", "/image 3d gold metal knot night"),
+                            ("Swing", "/music jazz 16s wav"),
+                            ("Fingerstyle", "/music folk g major 16s wav"),
+                            ("Chiptune", "/music arcade 16s wav"),
+                            ("Chamber", "/music classical 16s wav"),
+                        )
+                    ],
+                )
             )
-        )
         if self.p is None:
             controls.append(
                 ft.Text(
@@ -313,90 +361,91 @@ class Editor:
         from .music import parse
 
         bars = timeline(p)
-        from .genres import GENRES
-
-        controls.extend(
-            [
-                ft.Dropdown(
-                    label="Ensemble",
-                    value=p.style,
-                    options=options(GENRES),
-                    on_select=lambda e: self.change(
-                        replace(
-                            p,
-                            style=e.control.value,
-                            arranger=max(2, p.arranger),
-                            bpm=GENRES[e.control.value].bpm,
-                        )
-                    ),
-                ),
-                ft.Text("Energy and arrangement"),
-                ft.Slider(
-                    min=0,
-                    max=100,
-                    divisions=20,
-                    value=p.energy,
-                    label="{value}%",
-                    on_change_end=lambda e: self.change(
-                        replace(
-                            p, arranger=max(2, p.arranger), energy=int(e.control.value)
-                        )
-                    ),
-                ),
-                ft.Switch(
-                    label="Vocal harmonies",
-                    value=p.harmonies,
-                    disabled=not p.singer,
-                    on_change=lambda e: self.change(
-                        replace(
-                            p, arranger=max(2, p.arranger), harmonies=e.control.value
-                        )
-                    ),
-                ),
-            ]
-        )
-        singer = ft.Dropdown(
-            label="Kokoro · melodic speech",
-            value=(
-                p.singer
-                if p.singer in SPEAKERS
-                else getattr(self.app, "speaker", "af_heart")
-            ),
-            options=options(SPEAKERS),
-        )
-        words = ft.TextField(
-            label="English lyric · up to 32 short words",
-            value=" ".join(p.syllables) or "follow the river and carry me home",
-            max_length=220,
-        )
-
-        def apply_voice(e):
-            try:
-                self.change(
-                    parse(f"/music remix singer {singer.value} sing {words.value}", p)
-                )
-            except ValueError as exc:
-                words.error = str(exc)
-                self.page.update()
-
-        controls.extend(
-            [
-                singer,
-                words,
-                ft.Row(
-                    wrap=True,
-                    controls=[
-                        ft.OutlinedButton(content="Set vocal", on_click=apply_voice),
-                        ft.OutlinedButton(
-                            content="Instrumental",
-                            on_click=lambda e: self.change(
-                                replace(p, singer="", syllables=())
-                            ),
+        if self.pane == "Piano roll":
+            self.sheet.draw(controls)
+            return
+        if self.pane == "Effects":
+            for key, cap in (
+                ("compression", 100),
+                ("treble", 100),
+                ("delay", 100),
+                ("reverb", 100),
+                ("width", 180),
+            ):
+                controls.append(ft.Text(key.title()))
+                controls.append(
+                    ft.Slider(
+                        min=0,
+                        max=cap,
+                        value=getattr(p, key),
+                        divisions=cap // 5,
+                        label="{value}%",
+                        on_change_end=lambda e, k=key: self.change(
+                            replace(p, **{k: int(e.control.value)})
                         ),
-                    ],
+                    )
+                )
+            return
+        if self.pane == "Voice":
+            singer = ft.Dropdown(
+                label="Kokoro · melodic speech",
+                value=(
+                    p.singer
+                    if p.singer in SPEAKERS
+                    else getattr(self.app, "speaker", "af_heart")
                 ),
-            ]
-        )
+                options=options(SPEAKERS),
+            )
+            words = ft.TextField(
+                label="English lyric · up to 32 short words",
+                value=" ".join(p.syllables) or "follow the river and carry me home",
+                max_length=220,
+            )
+
+            def apply_voice(e):
+                try:
+                    self.change(
+                        parse(
+                            f"/music remix singer {singer.value} sing {words.value}", p
+                        )
+                    )
+                except ValueError as exc:
+                    words.error = str(exc)
+                    self.page.update()
+
+            controls.extend(
+                [
+                    singer,
+                    words,
+                    ft.Row(
+                        wrap=True,
+                        controls=[
+                            ft.OutlinedButton(
+                                content="Set vocal", on_click=apply_voice
+                            ),
+                            ft.OutlinedButton(
+                                content="Instrumental",
+                                on_click=lambda e: self.change(
+                                    replace(p, singer="", syllables=())
+                                ),
+                            ),
+                        ],
+                    ),
+                ]
+            )
+            return
+        import os
+
+        if os.getenv("LIA_WAV_ONLY") != "1":
+            controls.append(
+                ft.Dropdown(
+                    label="Output",
+                    options=options(["wav", "mp4"]),
+                    value=p.output,
+                    on_select=lambda e: self.change(replace(p, output=e.control.value)),
+                )
+            )
+
         controls.append(
             ft.Text(f"{p.seconds} seconds   ·   {p.bpm} BPM   ·   {p.style.title()}")
         )
@@ -458,7 +507,7 @@ class Editor:
                 ),
             )
         )
-        events = score(replace(p, muted=(), solo="", gains=(), lift=False))
+        events = score(replace(p, muted=(), solo="", gains=(), levels=()))
         for name in dict.fromkeys(n.track for n in events):
             controls.append(
                 ft.Slider(
@@ -491,19 +540,52 @@ class Editor:
                     ]
                 )
             )
-        import os
+        bars = timeline(p)
+        from .genres import GENRES
 
-        if os.getenv("LIA_WAV_ONLY") != "1":
-            controls.append(
+        controls.extend(
+            [
                 ft.Dropdown(
-                    label="Output",
-                    options=options(["wav", "mp4"]),
-                    value=p.output,
-                    on_select=lambda e: self.change(replace(p, output=e.control.value)),
-                )
-            )
+                    label="Ensemble",
+                    value=p.style,
+                    options=options(GENRES),
+                    on_select=lambda e: self.change(
+                        replace(
+                            p,
+                            style=e.control.value,
+                            arranger=max(2, p.arranger),
+                            bpm=GENRES[e.control.value].bpm,
+                        )
+                    ),
+                ),
+                ft.Text("Energy and arrangement"),
+                ft.Slider(
+                    min=0,
+                    max=100,
+                    divisions=20,
+                    value=p.energy,
+                    label="{value}%",
+                    on_change_end=lambda e: self.change(
+                        replace(
+                            p, arranger=max(2, p.arranger), energy=int(e.control.value)
+                        )
+                    ),
+                ),
+                ft.Switch(
+                    label="Vocal harmonies",
+                    value=p.harmonies,
+                    disabled=not p.singer,
+                    on_change=lambda e: self.change(
+                        replace(
+                            p, arranger=max(2, p.arranger), harmonies=e.control.value
+                        )
+                    ),
+                ),
+            ]
+        )
 
     def export(self, event):
+        self.sheet.halt()
         if self.pending or self.app._busy or self.chat != self.app.conversation_id:
             return
         self.pending = True

@@ -75,6 +75,8 @@ class Song:
     spans: tuple = ()
     width: int = 100
     swing: int = -1
+    edits: tuple = ()
+    added: tuple = ()
 
     def __post_init__(self):
         if (
@@ -126,6 +128,10 @@ class Song:
             or not 0 <= self.seed < 2**32
         ):
             raise ValueError(HELP)
+        if self.edits or self.added:
+            from .piano_roll import validate
+
+            validate(self)
 
 
 def duration(q, default):
