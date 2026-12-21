@@ -76,7 +76,7 @@ jobs:
           sha256sum "$file" > "$file.sha256"
           echo "FILE=$file" >> "$GITHUB_ENV"
           if ! gh release view "$TAG" --repo "$GH_REPO" --json isDraft --jq .isDraft 2>/dev/null |grep -qx true; then
-            gh release create "$TAG" --verify-tag --draft --repo "$GH_REPO" --title "Cofriend 1.6.0 · ${PLATFORM^}" --notes "LIA Alpha 27 handles more casual questions, slang and follow-ups. Drag the six-step effort slider, review speech before sending and open separate Code threads with folder-scoped permissions. 3,006,426 templates including 1,924,123 offline reference entries. See the [guide and data credits](https://github.com/Expstudiooficial/Lia2.0/blob/$TAG/docs/REFERENCE.md). $note" 2>../err || { echo "::error::$(head -c 350 ../err)"; exit 1; }
+            gh release create "$TAG" --verify-tag --draft --repo "$GH_REPO" --title "Cofriend 1.6.0 · ${PLATFORM^}" --notes "LIA Alpha 28 handles more casual questions, slang and follow-ups. Drag the six-step effort slider, review speech before sending and open separate Code threads with folder-scoped permissions. 3,006,426 templates including 1,924,123 offline reference entries. See the [guide and data credits](https://github.com/Expstudiooficial/Lia2.0/blob/$TAG/docs/REFERENCE.md). $note" 2>../err || { echo "::error::$(head -c 350 ../err)"; exit 1; }
           fi
       - name: Upload and verify SHA-256
         run: |

@@ -1,4 +1,4 @@
-# LIA Alpha 27 and Cofriend 1.6
+# LIA Alpha 28 and Cofriend 1.6
 
 ## Try a conversation
 

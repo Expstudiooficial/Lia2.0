@@ -4,10 +4,10 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are now public in this repository. They are built separately from the starter wheel.
 
-[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.27) · [Listen to 11 tracks and view 48 scenes](docs/studio/collection/) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.28) · [Listen to 11 tracks and view 48 scenes](docs/studio/collection/) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 
-## Alpha 27 and Cofriend 1.6
+## Alpha 28 and Cofriend 1.6
 
 Try “What are we gonna do?” and follow up with “the second one”. LIA can keep track of the offer, respond to casual English and Slovak, and look up word senses, pronunciation, rhymes, cities and localized names offline. Ask “Where is Bratislava?” followed by “and the time zone?”.
 
@@ -75,7 +75,7 @@ and follow up with “Why?” to see the arithmetic.
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a27-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a28-py3-none-any.whl
 python -m lia
 ```
 
@@ -170,7 +170,7 @@ To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy and P
 
 ## Prism image composer
 
-From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a27-py3-none-any.whl[images,music]"`. Cofriend 1.5 includes a layer editor, mixer and piano roll.
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a28-py3-none-any.whl[images,music]"`. Cofriend 1.5 includes a layer editor, mixer and piano roll.
 
 Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
 
@@ -193,7 +193,7 @@ The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’
 For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a27-py3-none-any.whl[images,music]"
+python -m pip install "lia_pi-2.0.0a28-py3-none-any.whl[images,music]"
 python -m lia
 ```
 

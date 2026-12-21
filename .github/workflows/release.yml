@@ -90,7 +90,7 @@ jobs:
 
           Extract Studio-projects.zip and run \`python -m lia.projects lofi.json\` to recreate Harbor. Try /image template character/fox/crown square night seed 7. See the [guide and limitations](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/studio/README.md).
 
-          Alpha 27 improves English and Slovak conversations and adds offline word senses, sound patterns, place records and translations. See the [reference guide, licenses and data credits](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/REFERENCE.md). Try /why in chat. Cofriend 1.6.0 includes the full template packs and ships separately.
+          Alpha 28 improves voice follow-ups and spoken place names. It includes the Alpha 27 updates for English and Slovak conversations and offline word senses, sound patterns, place records and translations. See the [reference guide, licenses and data credits](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/REFERENCE.md). Try /why in chat. Cofriend 1.6.0 includes the full template packs and ships separately.
           NOTES
           tag="lia-v$LIA_RELEASE_VERSION"
           gh release create "$tag" "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Flight.mp4 Studio-projects.zip Harbor.mp4 Harbor.mid SHA256SUMS.txt \

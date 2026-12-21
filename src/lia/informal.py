@@ -455,11 +455,11 @@ def casual(raw, context, prior, state, turn, memory):
     ):
         return say("I'm here and glad to chat. What's been happening today?")
     if match(
-        r"(?:(?:hey|sup|yo|hey there|hi) )?(?:how(?:'s| is) (?:it going|everything|your day|things|life|it hanging)|how (?:are )?you(?: doing| feeling| been| going)|how have you been|how are things|how are you|how about you|what about you|you good|are you good)(?: going| so far| been| lately| today| right now)?"
+        r"(?:(?:hey|sup|yo|hey there|hi) )?(?:how(?:'s| is) (?:it going|everything|your day|things|life|it hanging)|how (?:are )?you(?: doing| feeling| been| going)|how have you been|how are things|how are you|how about you|what about you|you good|are you good)(?: going| so far| been| been lately| lately| today| right now)?"
     ):
         return say("I'm doing well, thanks. How's your day going?")
     if match(
-        r"(?:what(?:'s| is) (?:up|good|happening|new|popping|going on)|sup|wassup|whassup|whatsup|what up|yo+|yo+ yo+|wazzup|what is going on|what are you (?:up to|doing|working on)|what you (?:doing|up to)|what do you do for fun)(?: with you| gpt| my guy| my dude| dawg| there| today| right now| lately| these days)?"
+        r"(?:what(?:'s| is) (?:up|good|happening|new|popping|going on)|sup|wassup|whassup|whatsup|what up|yo+|yo+ yo+|wazzup|what is going on|what (?:are|have) you (?:been )?(?:up to|doing|working on)|what you (?:doing|up to)|what do you do for fun)(?: with you| gpt| my guy| my dude| dawg| there| today| right now| lately| these days)?"
     ):
         if prior.get("activity") and "doing" in q:
             return activity("what are we doing", prior, state, turn)
@@ -468,7 +468,7 @@ def casual(raw, context, prior, state, turn, memory):
             return say("I'm chatting with you. What are you up to?")
         return say("Hey! I'm doing well. What's up on your end?")
     if match(
-        r"(?:not much|nothing much|nm|just (?:chilling|chillin|vibing|hanging out|bored)|same old|nothing really)(?: you| what about you| how about you)?"
+        r"(?:(?:i am|i\x27m|we are|we\x27re) )?(?:not much|nothing much|nm|just (?:chilling|chillin|vibing|hanging out|bored)|same old|nothing really)(?: you| what about you| how about you)?"
     ):
         state["activity"] = {
             "options": ["riddle", "talk"],

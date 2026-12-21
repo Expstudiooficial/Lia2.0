@@ -77,7 +77,7 @@ HOW = {
 
 def mechanism(q, prior, state):
     if prior.get("mechanism") in HOW and re.fullmatch(
-        r"(?:(?:and|but|wait) )?(?:why|how come|how so|what do you mean|tell me more|go on|example|for example|give me an example|can you give me an example|what about that|can you explain that)",
+        r"(?:(?:and|but|wait) )?(?:why|how come|how so|what do you mean|tell me more|go on|example|for example|give me an example|show me an example|can you give me an example|what about that|can you explain that)",
         q,
     ):
         state["mechanism"] = prior["mechanism"]
@@ -150,6 +150,55 @@ def conversation(q, raw, context, prior, state, say):
         from .activities import MENU
 
         return say(MENU["calc"].start, "how_to_code")
+    if match(
+        r"(?:what time|when|what day) (?:will|is|does|do|are|can) (?:my|our|your) [a-z ]{1,40} (?:call|phone|come|visit|text|arrive|return|leave|reply|show up|wake up|be here|going to call)(?: [a-z ]{1,30})?"
+    ):
+        return say(
+            "I don't have their schedule. Did they mention a date, time or time zone?",
+            "clarify",
+        )
+    if match(
+        r"(?:(?:do )?you want to|want to|would you like to) hear (?:something|a story)(?: funny| cool| interesting| strange| weird| silly)?"
+    ):
+        return prompt("story", "Sure, what happened?")
+    if match(r"(?:what causes|why do we see) (?:a )?rainbows?"):
+        q = "how do rainbows form"
+    if match(
+        r"(?:i don't know |maybe |you can |can you |could you )*suggest (?:something|a project|an app) (?:that )?(?:i|we) (?:can|could|should) (?:make|build|try|code)(?: this weekend| today| right now)?"
+    ):
+        state["activity"] = {
+            "options": ["web", "code"],
+            "current": "web",
+            "stage": "offer",
+        }
+        return say(
+            "Try a web counter you can build in one file, or a guessing game in Python. Want to start with the counter?"
+        )
+    if match(
+        r"(?:what would you do if you were me|what do you think i should do in my situation|what would you do in my shoes)"
+    ):
+        return say(
+            "What's the choice you're facing, and what matters most to you about it?",
+            "clarify",
+        )
+    if match(
+        r"(?:what's|what is) the best (?:part|thing) about (?:coding|programming)(?: to you| for you)?"
+    ):
+        return say(
+            "I like the moment a small program does something useful for the first time. What would you like to make?"
+        )
+    if match(
+        r"(?:co keby sme|mohli by sme|podme) (?:dnes )?(?:spravili|urobili|vytvorili|spravit|naprogramovali) (?:nejaku |malu |jednoduchu )*hru"
+    ):
+        state["activity"] = {
+            "options": ["skcode"],
+            "current": "skcode",
+            "stage": "offer",
+        }
+        return say(
+            "Skúsme hru v Pythone. Počítač si vyberie číslo od 1 do 5 a ty ho budeš hádať. Ideme na to?",
+            sk=True,
+        )
     if text := mechanism(q, prior, state):
         return say(text, "explain")
     if match(
@@ -321,7 +370,7 @@ def conversation(q, raw, context, prior, state, say):
             "Silence by itself doesn't tell us why. They might be busy or unsure how to reply. Is it unusual for them, or has it been happening a lot?"
         )
     if match(
-        r"(?:caute|ahojte|cau|nazdar|servus|ahoj|hej|kamo)? ?(?:ako (?:ti je|sa mas|ide|to ide|sa ti dari|ide den)|co je nove|co nove)(?: dnes| kamo| teraz| bracho)?"
+        r"(?:caute|ahojte|cau|nazdar|servus|ahoj|hej|kamo)? ?(?:ako (?:ti je|sa mas|ide|to ide|sa ti dari|sa ti dnes dari|sa dnes mas|ide den)|co je nove|co nove)(?: dnes| kamo| teraz| bracho)?"
     ):
         return say(
             "Mám sa dobre, práve sa rozprávam s tebou. Ako sa dnes máš ty?", sk=True

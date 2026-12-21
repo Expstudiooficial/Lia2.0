@@ -149,3 +149,18 @@ class EverydaySpeech(unittest.TestCase):
         self.assertIn("7 over 15", spoken("The result is 7/15."))
         self.assertNotIn("example.org", spoken("See https://example.org/doc"))
         self.assertNotIn("/home/", spoken("Saved at /home/demo/song.wav"))
+
+    def test_audio_followups(self):
+        self.assertIn("riddle", self.ask("I'm just chilling, how about you?"))
+        self.assertIn("keys", self.ask("Sure"))
+        self.assertIn("hint", self.ask("Is it a piano?"))
+        self.assertIn(
+            "web app", self.ask("Do you feel like making a beat or a website?")
+        )
+        self.assertIn("index.html", self.ask("second one please"))
+        self.assertNotIn(
+            "Abidjan", self.ask("What time will my cousin call me tomorrow?")
+        )
+        self.assertIn("Did you mean Bratislava?", self.ask("Where is Bradislava?"))
+        self.assertIn("Europe/Bratislava", self.ask("What time zone is it in?"))
+        self.assertIn("snapshot", self.ask("And its population?"))

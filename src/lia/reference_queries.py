@@ -38,7 +38,7 @@ GEO = {
     "population": r"(?:(?:(?:what(?:'s| is) )?(?:the )?population (?:of|in|for)|how many people live in) (.+)|what(?:'s| is) (.+?)'s population)",
 }
 FOLLOW = {
-    "usage": r"(?:(?:give|show) me )?(?:an? )?(?:example(?: sentence)?|use it in a sentence|use that in a sentence)",
+    "usage": r"(?:(?:give|show) me )?(?:an? )?(?:example(?: sentence)?|sentence|use it in a sentence|use that in a sentence)",
     "synonym": r"(?:its |a |any )?(?:synonyms?|another word for (?:that|it))",
     "antonym": r"(?:its |the |an? |any )?(?:antonyms?|opposite)",
     "pronunciation": r"(?:say it|pronounce (?:that|it)|how (?:do i|do you|to) (?:say|pronounce) (?:that|it)|pronunciation)",
@@ -234,6 +234,10 @@ def query(raw, prior, state, turn, *, fallback=False):
         q,
     )
     q = re.sub(r"[, ]+(?:please|pls|lia|thanks)$", "", q)
+    q = re.sub(
+        r"^(?:any |some )?words (?:that |which )?rhyme with ", "what rhymes with ", q
+    )
+    q = re.sub(r"^what do (?:people|you) mean by ", "define ", q)
     prev = prior.get("reference", {})
     old = lib.get(prev["id"]) if prev and not fallback else None
     if old:
@@ -323,6 +327,27 @@ def query(raw, prior, state, turn, *, fallback=False):
         intent, term = match_request(q, GEO)
         if intent:
             rows = locations(lib, term, intent)
+            if not rows and intent == "location" and re.fullmatch(r"[a-z]{6,24}", term):
+                # Correct a single voiced/unvoiced consonant only if a unique
+                # candidate exists. Keep the guess visible and carry its ID.
+                candidates = {}
+                pairs = dict(zip("tdpbkgvfzs", "dtbpgkfvsz"))
+                for i, char in enumerate(term):
+                    if char in pairs:
+                        guess = term[:i] + pairs[char] + term[i + 1 :]
+                        hits = locations(lib, guess, intent)
+                        if len(hits) == 1:
+                            candidates[guess] = hits[0]
+                if len(candidates) == 1:
+                    item = next(iter(candidates.values()))
+                    return as_answer(
+                        [item],
+                        turn,
+                        state,
+                        item.key,
+                        intent,
+                        text=f"Did you mean {item.tag[0]}? " + item.text,
+                    )
             if rows:
                 if len(rows) > 1 and intent == "location":
                     rest = ", ".join(dict.fromkeys(r.tag[1] for r in rows[1:5]))

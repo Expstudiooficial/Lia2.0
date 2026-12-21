@@ -206,7 +206,7 @@ DOMAINS = {
 }
 PICK = r"(?:(?:i (?:don't know|don't care|have no idea|am not sure)|i'm not sure|whatever|either|anything|not sure|no idea|up to you|your (?:call|choice|pick)|you decide|you choose|you pick) ?){1,3}|(?:can you |could you |why don't you |i'll let you |you |just )?(?:pick|choose|decide|surprise me)(?: one| something| for me| for us| yourself)?"
 YES = r"(?:yes|ya|yup|yep|sure|bet|alright|aight|yeah|ok|okay|cool|fine|sounds (?:good|great|cool|fun)|that sounds (?:good|great|fun|cool)|let's (?:do (?:it|that|this)|go|start|try it)|go (?:ahead|for it|on)|i'm (?:in|down)|why not|do (?:it|that)|start|show me|hit me|bring it on|give it a go|please do|i like (?:it|that)|ano|jasne|dobre|podme|skusme|daj|jj|dajme|podme na to|skusme to|dajme nieco male)"
-SLOT = r"(?:(?:a|an|the|little|some|small|simple|quick|tiny|cool|our|new|my|me|make|try|create|build|do|write|play|work on|start|together|bit of|in|to|with|something) ){0,7}"
+SLOT = r"(?:(?:a|an|the|little|some|small|simple|quick|tiny|cool|our|new|my|me|make|making|writing|building|creating|doing|try|create|build|do|write|play|work on|start|together|bit of|in|to|with|something) ){0,7}"
 INVITE = r"(?:(?:do |would |are |can |could )?you (?:want to|want|feel like|like to|down to|down for|up for|up to)|want to|down to|up for|would you like to|let's|shall we|should we|how about|what about|can we|could we|why don't we|i (?:want to|feel like)|i'd like to)"
 TIME = r"(?: (?:right now|now|today|tonight|next|for fun|together|this evening|later|tomorrow|this weekend|at home|this time|instead)){0,3}"
 OPENER = r"(?:(?:i don't know|i have no idea|not sure|i'm not sure|i'm (?:kind of |so |really |a bit )?bored|i don't really know|no idea|i guess|you tell me|tell me|like|so|now|then|well|but|yeah|and|maybe|actually|let's see|just) ){0,5}"
@@ -402,6 +402,11 @@ def activity(q, prior, state, turn):
             else "skgame" if "hadanku" in skq else "skcode"
         )
         return send([key], key, "start")
+    if current == "code" and re.fullmatch(
+        r"(?:(?:can|could|would) you |please )?(?:give me |add |let me have |make it )?(?:3|three) (?:tries|chances|guesses|attempts)",
+        q,
+    ):
+        return send(options, current, "extra")
     if options and current:
         q = re.sub(
             r"^(?:nah|no|nope|actually|maybe) (?=(?:try |do )?something (?:else|different))",

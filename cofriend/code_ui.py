@@ -482,7 +482,12 @@ class CodePanel:
             ft.AlertDialog(
                 title=ft.Text("Folder permissions"),
                 content=ft.Column(
-                    options, width=420, tight=True, scroll=ft.ScrollMode.AUTO, spacing=7
+                    options,
+                    height=368,
+                    width=420,
+                    tight=True,
+                    scroll=ft.ScrollMode.AUTO,
+                    spacing=7,
                 ),
                 actions=[button("Cancel", self.page.pop_dialog)],
             )
