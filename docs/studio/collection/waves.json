@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "engine": "pulse",
+  "settings": {
+    "style": "reggae",
+    "seconds": 26,
+    "bpm": 92,
+    "seed": 108,
+    "drums": true,
+    "dark": false,
+    "parts": [
+      "piano",
+      "guitar"
+    ],
+    "key": "d",
+    "backdrop": null,
+    "output": "wav",
+    "singer": "",
+    "syllables": [],
+    "theme": "an island at dawn",
+    "form": [],
+    "muted": [],
+    "solo": "",
+    "swaps": [],
+    "versions": [],
+    "notes": [],
+    "gains": [],
+    "motion": [],
+    "smooth_harmony": false,
+    "kit": 0,
+    "lift": false,
+    "outro": 0,
+    "delay": 50,
+    "reverb": 50,
+    "compression": 50,
+    "treble": 50,
+    "arranger": 3,
+    "energy": 50,
+    "levels": [],
+    "harmonies": false,
+    "spans": [],
+    "width": 100,
+    "swing": -1
+  },
+  "analysis": {
+    "sample_frames": 1146600,
+    "peak": 22000,
+    "silent_seconds": [],
+    "max_identical_lead_run": 2,
+    "overlapping_semitones": 53,
+    "max_adjacent_step": 12693
+  }
+}

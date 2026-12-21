@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "engine": "pulse",
+  "settings": {
+    "style": "jazz",
+    "seconds": 21,
+    "bpm": 146,
+    "seed": 584,
+    "drums": true,
+    "dark": true,
+    "parts": [],
+    "key": "d",
+    "backdrop": null,
+    "output": "wav",
+    "singer": "",
+    "syllables": [],
+    "theme": "a foggy river",
+    "form": [],
+    "muted": [],
+    "solo": "",
+    "swaps": [
+      [
+        "piano",
+        "guitar"
+      ]
+    ],
+    "versions": [],
+    "notes": [],
+    "gains": [],
+    "motion": [],
+    "smooth_harmony": false,
+    "kit": 0,
+    "lift": false,
+    "outro": 0,
+    "delay": 50,
+    "reverb": 50,
+    "compression": 50,
+    "treble": 50,
+    "arranger": 3,
+    "energy": 50,
+    "levels": [
+      [
+        "drums",
+        80
+      ]
+    ],
+    "harmonies": false,
+    "spans": [],
+    "width": 100,
+    "swing": -1
+  },
+  "analysis": {
+    "sample_frames": 926100,
+    "peak": 22000,
+    "silent_seconds": [],
+    "max_identical_lead_run": 2,
+    "overlapping_semitones": 9,
+    "max_adjacent_step": 11387
+  }
+}
