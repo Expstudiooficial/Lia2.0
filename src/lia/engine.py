@@ -2876,6 +2876,56 @@ class LiaEngine:
             if conversation_id:
                 self.memory.forget_state(conversation_id)
 
+    def _activate_context(self, conversation_id):
+        """Activate a chat without replaying messages. Caller holds the turn lock."""
+        from .working import restore
+        if conversation_id != self._active_chat:
+            self._chat_contexts[self._active_chat] = self._context
+            if len(self._chat_contexts) > 32:
+                del self._chat_contexts[next(iter(self._chat_contexts))]
+            self._context = self._chat_contexts.pop(conversation_id, None)
+            if self._context is None:
+                self._context = restore(self.memory.working_state(conversation_id)) if conversation_id else {}
+            self._active_chat = conversation_id
+        return self._context
+
+    def studio_snapshot(self, conversation_id):
+        """Read the current immutable project specifications, including after a restart."""
+        with self._respond_lock:
+            ctx = self._activate_context(conversation_id)
+            return {k: ctx.get(k) for k in ("song", "picture", "last_intent")}
+
+    def render_project(self, conversation_id, project, cancel=None):
+        """Commit a visual editor render with its chat's undo record in a single transaction."""
+        from .prism import Picture, image_turn
+        from .music import Song, music_turn
+        from .projects import remember
+        from .working import serialize
+        if not isinstance(project,(Picture,Song)):
+            raise ValueError("Expected a Prism or Pulse project.")
+        with self._respond_lock:
+            ctx = self._activate_context(conversation_id)
+            if cancel and cancel.is_set():
+                raise InterruptedError("Cancelled")
+            if isinstance(project, Picture):
+                key,kind="picture","image"
+                text,new=image_turn("",None,None,snapshot=project,cancel=cancel)
+            else:
+                key,kind="song","music"
+                text,new=music_turn("",None,snapshot=project,cancel=cancel)
+            if cancel and cancel.is_set():
+                raise InterruptedError("Cancelled")
+            if new is None:
+                raise ValueError(text)
+            revised = dict(ctx)
+            remember(revised,kind,ctx.get(key),new)
+            revised.update({key:new,"last_intent":kind,"last_reply":text})
+            mid=self.memory.add_message(conversation_id,"lia",text,snapshot=serialize(revised))
+            if mid < 0:
+                raise ValueError("The destination chat no longer exists.")
+            self._context = revised
+            return text,mid
+
     def respond(self, message: str, effort: Effort = Effort.AUTO,
                 conversation_id: Optional[str] = None,
                 store_as: Optional[str] = None, *, limits=None, cancel=None,
@@ -2887,7 +2937,7 @@ class LiaEngine:
         """
         from copy import deepcopy
         from .deliberation import Turn, LimitReached
-        from .working import restore, serialize
+        from .working import serialize
         from .interpretation import route
         from .inspection import encode_message_details, inspect_response
         effort = Effort(effort)
@@ -2895,14 +2945,7 @@ class LiaEngine:
         with self._respond_lock, Turn(effort, limits, cancel, observe) as turn:
             turn.store = self.memory
             turn.event("read", "Reading the request")
-            if conversation_id != self._active_chat:
-                self._chat_contexts[self._active_chat] = self._context
-                if len(self._chat_contexts) > 32:
-                    del self._chat_contexts[next(iter(self._chat_contexts))]
-                self._context = self._chat_contexts.pop(conversation_id, None)
-                if self._context is None:
-                    self._context = restore(self.memory.working_state(conversation_id)) if conversation_id else {}
-                self._active_chat = conversation_id
+            self._activate_context(conversation_id)
             previous = self._context
             self._context = deepcopy(previous)
             try:
@@ -2987,7 +3030,7 @@ class LiaEngine:
             elif counts:
                 kind,tool,text="quantities","count graph",counts
             elif undo and active in ("image","music"):
-                text=history(self._context,active,undo[1])
+                text=history(self._context,active,undo[1],cancel=cancel)
                 kind,tool="creative_recall","LIA"
             elif request in {"what did we make", "show my settings", "what settings did you use",
                            "what did we create", "show my creative settings"}:

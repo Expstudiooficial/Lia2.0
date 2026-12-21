@@ -6,14 +6,17 @@ import threading
 import time
 import flet as ft
 from .atlas import COLORS
-from .prism import Picture, draw, library, image_turn
-from .music import score, music_turn
+from .prism import Picture, draw, library
+from .music import score
 from .score import section, revise
-from .projects import remember
 from .scene_edit import dimensions, QHD
 
 
 def timeline(song):
+    if song.arranger >= 2:
+        from .genres import spans
+
+        return [(n, a * 60 / song.bpm, b * 60 / song.bpm) for n, a, b in spans(song)]
     bars = []
     for beat in range(0, (song.seconds * song.bpm + 59) // 60, 4):
         name = section(song, beat)
@@ -51,11 +54,7 @@ class Editor:
         self.page = app.page
         self.chat = app.conversation_id
         engine = app.engine
-        self.ctx = (
-            engine._context
-            if self.chat == engine._active_chat
-            else engine._chat_contexts.get(self.chat, {})
-        )
+        self.ctx = engine.studio_snapshot(self.chat)
         self.cancel = threading.Event()
         self.body = ft.Column(width=540, tight=True, scroll=ft.ScrollMode.AUTO)
         self.dialog = ft.AlertDialog(
@@ -314,6 +313,44 @@ class Editor:
         from .music import parse
 
         bars = timeline(p)
+        from .genres import GENRES
+
+        controls.extend(
+            [
+                ft.Dropdown(
+                    label="Ensemble",
+                    value=p.style,
+                    options=options(GENRES),
+                    on_select=lambda e: self.change(
+                        replace(
+                            p,
+                            style=e.control.value,
+                            arranger=2,
+                            bpm=GENRES[e.control.value].bpm,
+                        )
+                    ),
+                ),
+                ft.Text("Energy and arrangement"),
+                ft.Slider(
+                    min=0,
+                    max=100,
+                    divisions=20,
+                    value=p.energy,
+                    label="{value}%",
+                    on_change_end=lambda e: self.change(
+                        replace(p, arranger=2, energy=int(e.control.value))
+                    ),
+                ),
+                ft.Switch(
+                    label="Vocal harmonies",
+                    value=p.harmonies,
+                    disabled=not p.singer,
+                    on_change=lambda e: self.change(
+                        replace(p, arranger=2, harmonies=e.control.value)
+                    ),
+                ),
+            ]
+        )
         singer = ft.Dropdown(
             label="Kokoro · melodic speech",
             value=(
@@ -372,6 +409,9 @@ class Editor:
                             "chorus": "#bb7047",
                             "bridge": "#835fb5",
                             "outro": "#566981",
+                            "breakdown": "#556399",
+                            "instrumental": "#557D6C",
+                            "drop": "#A85469",
                         }[name],
                         border_radius=4,
                         tooltip=f"{name} {start:.1f}–{end:.1f}s",
@@ -416,6 +456,18 @@ class Editor:
         )
         events = score(replace(p, muted=(), solo="", gains=(), lift=False))
         for name in dict.fromkeys(n.track for n in events):
+            controls.append(
+                ft.Slider(
+                    min=0,
+                    max=200,
+                    divisions=40,
+                    value=dict(p.levels).get(name, 100),
+                    label=name.title() + " · {value}%",
+                    on_change_end=lambda e, n=name: self.change(
+                        parse(f"set {n} to {int(e.control.value)}%", p)
+                    ),
+                )
+            )
             controls.append(
                 ft.Row(
                     controls=[
@@ -462,29 +514,15 @@ class Editor:
 
         def worker():
             try:
-                image = isinstance(self.p, Picture)
-                kind, key = ("image", "picture") if image else ("music", "song")
-                engine = self.app.engine
-                with engine._respond_lock:
-                    if engine._active_chat != self.chat or self.cancel.is_set():
-                        return
-                    args = dict(snapshot=self.p, cancel=self.cancel)
-                    text, new = (
-                        image_turn("", None, None, **args)
-                        if image
-                        else music_turn("", None, **args)
-                    )
-                    if self.cancel.is_set():
-                        return
-                    if new:
-                        remember(self.ctx, kind, self.ctx.get(key), new)
-                        self.ctx.update(
-                            {key: new, "last_intent": kind, "last_reply": text}
-                        )
-                        engine.memory.add_message(self.chat, "lia", text)
+                text, mid = self.app.engine.render_project(
+                    self.chat, self.p, self.cancel
+                )
+                if self.cancel.is_set():
+                    return
                 self.close()
                 if self.chat == self.app.conversation_id:
-                    self.app._add_bubble("lia", text, time.time())
+                    self.app._add_bubble("lia", text, time.time(), message_id=mid)
+                    self.app._refresh_drawer()
             except Exception as exc:
                 if not self.cancel.is_set():
                     self.close()

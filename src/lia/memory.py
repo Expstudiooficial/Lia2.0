@@ -247,24 +247,31 @@ class Memory:
 
     # -- messages --------------------------------------------------------------
     @_locked
-    def add_message(self, cid: str, role: str, text: str, *, details: str = "") -> int:
+    def add_message(
+        self, cid: str, role: str, text: str, *, details: str = "", snapshot=None
+    ) -> int:
         # Deleted-conversation race: never crash, never orphan.
         if not self._db.execute(
             "SELECT 1 FROM conversations WHERE id=?", (cid,)
         ).fetchone():
             return -1
-        cur = self._db.execute(
-            "INSERT INTO messages(conversation_id, role, text, created_at, details) VALUES (?,?,?,?,?)",
-            (cid, role, text, time.time(), details[:16_000]),
-        )
-        if self.max_messages_per_conversation:
-            self._db.execute(
-                """DELETE FROM messages WHERE conversation_id=? AND id NOT IN
-                   (SELECT id FROM messages WHERE conversation_id=?
-                    ORDER BY id DESC LIMIT ?)""",
-                (cid, cid, self.max_messages_per_conversation),
+        with self._db:
+            cur = self._db.execute(
+                "INSERT INTO messages(conversation_id, role, text, created_at, details) VALUES (?,?,?,?,?)",
+                (cid, role, text, time.time(), details[:16_000]),
             )
-        self._db.commit()
+            if self.max_messages_per_conversation:
+                self._db.execute(
+                    """DELETE FROM messages WHERE conversation_id=? AND id NOT IN
+                       (SELECT id FROM messages WHERE conversation_id=?
+                        ORDER BY id DESC LIMIT ?)""",
+                    (cid, cid, self.max_messages_per_conversation),
+                )
+            if snapshot is not None:
+                self._db.execute(
+                    "INSERT OR REPLACE INTO working_state(cid,state) VALUES(?,?)",
+                    (cid, snapshot),
+                )
         return int(cur.lastrowid)
 
     @_locked

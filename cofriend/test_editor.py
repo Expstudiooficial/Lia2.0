@@ -34,7 +34,8 @@ class EditorTests(unittest.TestCase):
             page=InlinePage(),
             conversation_id=self.cid,
             _busy=False,
-            _add_bubble=lambda _, text, t: self.messages.append(text),
+            _add_bubble=lambda _, text, t, **kw: self.messages.append(text),
+            _refresh_drawer=lambda: None,
             _snack=self.fail,
         )
 

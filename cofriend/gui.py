@@ -46,8 +46,8 @@ from .reactions import ALLOWED_EMOJIS, PinnedMessages, ReactionStore
 from .reasoning import Effort
 from .subagents import SubagentTeam, format_report
 
-APP_VERSION = "1.4.0"
-EFFORTS = [Effort.AUTO, Effort.LOW, Effort.MEDIUM, Effort.HIGH]
+APP_VERSION = "1.5.0"
+EFFORTS = list(Effort)
 
 
 def storage_dir() -> Path:
@@ -114,17 +114,16 @@ class LiaApp:
         self.page.bgcolor = palette["page_bg"]
 
     def _workspace_width(self) -> int:
-        return min(1000, int(getattr(self.page, "width", 0) or 1000))
+        return min(900, int(getattr(self.page, "width", 0) or 1000)-(245 if getattr(self.page,"width",0) and self.page.width>=850 else 0))
 
     def _bubble_width(self) -> int:
         return responsive_bubble_width(
             self._workspace_width(), self.settings.get("bubble_width", 640))
 
     def _on_resize(self, event) -> None:
-        self.workspace.width = self._workspace_width()
-        for row in self.chat_list.controls:
-            row.controls[0].max_width = self._bubble_width()
-        self.page.update()
+        if hasattr(self,"shell"):
+            self.shell.resize()
+            self.page.update()
 
     def _on_keyboard(self, event) -> None:
         if self.voice_panel is not None:return
@@ -270,19 +269,6 @@ class LiaApp:
             prefix_icon=ft.Icons.SEARCH,
             on_change=lambda e: self._refresh_drawer(e.control.value))
         self.drawer_list = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO)
-        page.drawer = ft.NavigationDrawer(controls=[
-            ft.Container(content=ft.Text("Conversations", size=18,
-                                         weight=ft.FontWeight.BOLD),
-                         padding=ft.Padding.all(16)),
-            ft.Container(content=self.search_field,
-                         padding=ft.Padding.symmetric(horizontal=12)),
-            ft.Container(
-                content=ft.FilledButton(
-                    content="New conversation", icon=ft.Icons.ADD,
-                    on_click=lambda e: self._new_conversation()),
-                padding=ft.Padding.all(12)),
-            self.drawer_list,
-        ])
         overflow = ft.PopupMenuButton(
             icon=ft.Icons.MORE_VERT, tooltip="More",
             items=[
@@ -325,37 +311,8 @@ class LiaApp:
                     content="About / NCI",
                     on_click=lambda e: self._show_about()),
             ])
-        actions = [ft.IconButton(
-            icon=ft.Icons.ADD, tooltip="New conversation",
-            on_click=lambda e: self._new_conversation())]
-        if plan["appbar_extra_actions"]:
-            actions += [
-                ft.IconButton(icon=ft.Icons.SEARCH,
-                              tooltip="Search conversations (Ctrl+K)",
-                              on_click=lambda e: self._show_search()),
-                ft.IconButton(icon=ft.Icons.SETTINGS, tooltip="Settings",
-                              on_click=lambda e: self._show_settings()),
-            ]
-        actions.append(overflow)
-        page.appbar = ft.AppBar(
-            leading=ft.IconButton(
-                icon=ft.Icons.MENU, tooltip="Conversations",
-                on_click=lambda e: page.show_drawer()),
-            title=ft.Text("Cofriend", weight=ft.FontWeight.BOLD),
-            actions=actions)
-        self.workspace = ft.Container(
-            width=self._workspace_width(), content=ft.Column(expand=True, spacing=0, controls=[
-                ft.Container(content=self.library, padding=ft.Padding.symmetric(horizontal=16, vertical=8)),
-                self.chat_list, bottom_bar,
-            ]))
-        page.add(ft.Row(expand=True, alignment=ft.MainAxisAlignment.CENTER,
-                        vertical_alignment=ft.CrossAxisAlignment.STRETCH,
-                        controls=[self.workspace]))
-        self._add_bubble(
-            "lia",
-            "**Cofriend** · LIA 2.0\n\n"
-            "Ask a question, search the web, or attach a file to review.",
-            time.time())
+        from .shell_ui import Shell
+        self.shell=Shell(self,bottom_bar,overflow)
 
     # ---------------------------------------------------------------- engine
     def _init_engine(self) -> None:
@@ -373,7 +330,7 @@ class LiaApp:
                 or input_behavior(getattr(self.page, "platform", None))["mobile"]
                 else None)
             self.engine = engine
-            conversations = engine.memory.list_conversations()
+            conversations = engine.memory.chats(limit=1)
             if conversations:
                 self.conversation_id = conversations[0]["id"]
                 self._load_history()
@@ -383,12 +340,11 @@ class LiaApp:
             self._refresh_drawer()
             self.spinner.visible = False
             self.send_button.disabled = False
+            self.shell.empty()
             self.library.content = ft.Row(controls=[
                 ft.ProgressRing(width=12, height=12, stroke_width=2),
                 ft.Text("Core ready · indexing library in background", size=11)])
-            self.status.value = (
-                f"Ready · "
-                f"{len(engine.kb)} facts · effort {self.effort.value}")
+            self.status.value = "Ready"
         except Exception as exc:  # surface errors, never hang silently
             self.spinner.visible = False
             self.status.value = f"Engine failed to start: {exc}"
@@ -418,6 +374,8 @@ class LiaApp:
     def _add_bubble(self, role: str, text: str, timestamp: float,
                     message_id=None, *, history=False, details=None) -> None:
         is_user = role == "user"
+        self.shell.welcome.visible=False
+        self.chat_list.visible=True
         self._bubble_seq += 1
         bubble_id = str(message_id) if message_id is not None else \
             f"{self.conversation_id or 'chat'}:{self._bubble_seq}"
@@ -483,6 +441,13 @@ class LiaApp:
             on_tap_link=lambda e: self._open_source(e.data),
             extension_set=ft.MarkdownExtensionSet.GITHUB_FLAVORED)
         controls = [message_body, ft.Row(controls=meta, spacing=4, wrap=True)]
+        if is_user:
+            meta.append(ft.IconButton(icon=ft.Icons.EDIT_OUTLINED,icon_size=15,tooltip="Edit and resend",on_click=lambda e:self._prefill(text)))
+        else:
+            from .shell_ui import preview
+            image=preview(self,text)
+            if image:controls.insert(0,image)
+
         if self.settings.get("show_reactions", True):
             reaction_row.visible = False
 
@@ -500,7 +465,7 @@ class LiaApp:
                               controls=controls),
             bgcolor=(palette["user_bg" if is_user else "lia_bg"]
                      or (ft.Colors.PRIMARY_CONTAINER if is_user
-                         else ft.Colors.SURFACE_CONTAINER)),
+                         else ft.Colors.TRANSPARENT)),
             border=(ft.Border.all(2, palette["bubble_border"])
                     if palette["bubble_border"] else None),
             border_radius=ft.BorderRadius.only(
@@ -563,8 +528,9 @@ class LiaApp:
         if self._busy or not message or self._require_engine() is None:
             return
         self._busy = True
+        message=self.shell.route(message)
         self.input_field.value = ""
-        self.send_button.disabled = True
+        self.shell.busy(True)
         self._add_bubble("user", message, time.time())
         self.spinner.visible = True
         self.status.value = "Searching…" if parse_web_request(message) else "Thinking…"
@@ -587,6 +553,7 @@ class LiaApp:
                     text = f"{exc} [Search in your browser](<{browser_search_url(request)}>)."
                     status = "Search unavailable"
                 else:
+                    if self.shell.cancel.is_set():raise InterruptedError("Stopped")
                     text = result.render()
                     details = ("Sources", result.details())
                     status = f"{result.provider} · {len(result.sources)} sources"
@@ -619,7 +586,7 @@ class LiaApp:
                     self.last_response = None
                     return
                 response = engine.respond(message, effort=self.effort,
-                                          conversation_id=chat, store_as=message)
+                                          conversation_id=chat, store_as=message, cancel=self.shell.cancel, limits=self.shell.limits, observe=self.shell.observe)
                 if chat != self.conversation_id:
                     return
                 text = apply_answer_style(response.text, self.settings)
@@ -645,6 +612,12 @@ class LiaApp:
             self.suggestions_row.controls = self._suggestion_buttons()
             self.suggestions_row.visible = bool(self.suggestions_row.controls)
             self._refresh_drawer()
+        except InterruptedError:
+            if chat == self.conversation_id:
+                self.status.value = "Stopped"
+                if not self.input_field.value:
+                    self.input_field.value = message
+                self._load_history()
         except Exception as exc:
             if chat == self.conversation_id:
                 self._add_bubble("lia", f"Error: {exc}", time.time())
@@ -652,7 +625,7 @@ class LiaApp:
         finally:
             self._busy = False
             self.spinner.visible = False
-            self.send_button.disabled = False
+            self.shell.busy(False)
             self.page.update()
 
     def _last_web_sources(self):
@@ -953,10 +926,17 @@ class LiaApp:
         self.input_field.value = text
         self.page.update()
 
-    def _studio(self):
+    def _studio(self, source=None):
         if self._busy or not self._require_engine():return
         from .studio_ui import Editor
-        self.page.show_dialog(Editor(self).dialog)
+        editor=Editor(self)
+        if source:
+            from .projects import load
+            try: editor.pick(load(source.with_suffix(".json")))
+            except (OSError,ValueError):
+                self._snack("Could not load this project.")
+                return
+        self.page.show_dialog(editor.dialog)
 
     def _show_workbench(self):
         """Review and propose changes without sending file contents to chat."""
@@ -964,7 +944,7 @@ class LiaApp:
             return
         files = self.attachments.list()
         if not files:
-            self._snack("Attach a file with the paperclip first.")
+            self._pick_files()
             return
         selected = ft.Dropdown(
             label="File to edit", value=files[0]["name"],
@@ -1222,18 +1202,20 @@ class LiaApp:
         self.last_response = None
         self.last_message = ""
         self.chat_list.controls.clear()
-        self._add_bubble("lia", "What would you like to work on?",
-                         time.time())
+        self.shell.empty()
+        self.shell.view="active"
         self._refresh_drawer()
-        self.page.close_drawer()
+        self.shell.close()
         self.page.update()
 
     def _open_conversation(self, conversation_id: str) -> None:
+        if self._busy:return
         self.conversation_id = conversation_id
         self.last_response = None
         self.last_message = ""
         self._load_history()
-        self.page.close_drawer()
+        self._refresh_drawer()
+        self.shell.close()
         self.page.update()
 
     def _load_history(self) -> None:
@@ -1245,46 +1227,10 @@ class LiaApp:
             self._add_bubble(msg.role, msg.text, msg.created_at,
                              message_id=msg.id, history=True,
                              details=decode_message_details(msg.details))
-        if not self.chat_list.controls:
-            self._add_bubble("lia", "Ask a question, search the web, or attach a file to review.",
-                             time.time())
+        self.shell.empty()
 
     def _refresh_drawer(self, query: str = "") -> None:
-        engine = self.engine
-        if engine is None:
-            return
-        conversations = engine.memory.list_conversations(
-            include_archived=True)
-        if query:
-            hits = {m.conversation_id
-                    for m in engine.memory.search(query, limit=100)}
-            conversations = [c for c in conversations
-                             if c["id"] in hits
-                             or query.lower() in c["title"].lower()]
-        tiles = []
-        for conv in conversations[:50]:
-            cid = conv["id"]
-            summary = conversation_summary(engine, cid)
-            last = (format_relative_time(summary["last_at"])
-                    if summary["last_at"] else "bez správ")
-            tiles.append(ft.ListTile(
-                title=ft.Text(conv["title"], max_lines=1),
-                subtitle=ft.Text(
-                    f"{summary['messages']} správ · {last}", size=11),
-                leading=ft.Icon(ft.Icons.CHAT),
-                selected=cid == self.conversation_id,
-                on_click=lambda e, c=cid: self._open_conversation(c),
-                trailing=ft.PopupMenuButton(items=[
-                    ft.PopupMenuItem(
-                        content="Rename",
-                        on_click=lambda e, c=cid: self._rename_dialog(c)),
-                    ft.PopupMenuItem(
-                        content="Delete",
-                        on_click=lambda e, c=cid: self._delete_dialog(c)),
-                ]),
-            ))
-        self.drawer_list.controls = tiles
-        self.page.update()
+        self.shell.history(query or self.search_field.value or "")
 
     def _rename_dialog(self, conversation_id: str) -> None:
         engine = self._require_engine()
@@ -1313,7 +1259,7 @@ class LiaApp:
         def delete(event) -> None:
             engine.memory.delete_conversation(conversation_id)
             if self.conversation_id == conversation_id:
-                remaining = engine.memory.list_conversations()
+                remaining = engine.memory.chats(limit=1)
                 if remaining:
                     self.conversation_id = remaining[0]["id"]
                     self._load_history()
@@ -1356,6 +1302,7 @@ class LiaApp:
                           self.settings)
             if key == "theme":
                 self._apply_theme()
+                self.shell.select(self.shell.mode)
                 self._load_history()
             elif key == "language_hint":
                 self.input_field.hint_text = input_hint(value)

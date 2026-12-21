@@ -7,7 +7,7 @@ import json
 FIELDS = frozenset("""
     last_intent last_language last_topic last_topics last_text last_user_text
     last_reply last_uncertain notes places last_place last_note counts count_subject
-    count_pending count_proof frames reasoning_state checkpoints
+    count_pending count_proof frames reasoning_state checkpoints media_specs
 """.split())
 MAX_SIZE = 98_304
 
@@ -49,10 +49,45 @@ def serialize(ctx):
         for key in ("last_user_text", "last_reply", "last_text"):
             fields.pop(key, None)
     try:
-        text = json.dumps(
-            _encode(fields), ensure_ascii=False, separators=(",", ":"), allow_nan=False
-        )
-        return text if len(text.encode()) <= MAX_SIZE else ""
+
+        def encode():
+            return json.dumps(
+                _encode(fields),
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+
+        text = encode()
+        # Prefer conversation memory to undo stacks for unusually large projects.
+        if len(text.encode()) > MAX_SIZE:
+            return ""
+        if "picture" in ctx or "song" in ctx:
+            from .projects import pack_spec
+
+            specs = {}
+            fields["media_specs"] = specs
+            for key, kind in (("picture", "image"), ("song", "music")):
+                if ctx.get(key) is None:
+                    continue
+                specs[key] = pack_spec(ctx[key])
+                candidate = encode()
+                if len(candidate.encode()) <= MAX_SIZE:
+                    text = candidate
+                else:
+                    del specs[key]
+            for key, kind in (("picture", "image"), ("song", "music")):
+                if key not in specs:
+                    continue
+                for action in ("undo", "redo"):
+                    stack = kind + "_" + action
+                    for obj in reversed(ctx.get(stack, [])[-4:]):
+                        specs.setdefault(stack, []).insert(0, pack_spec(obj))
+                        candidate = encode()
+                        if len(candidate.encode()) > MAX_SIZE:
+                            return text
+                        text = candidate
+        return text
     except (ValueError, TypeError, RecursionError):
         return ""
 
@@ -74,6 +109,35 @@ def restore(text):
         ):
             if not isinstance(data.get(key, {}), dict):
                 return {}
+        specs = data.pop("media_specs", None)
+        if isinstance(specs, dict):
+            from .projects import unpack_spec
+
+            for name, kind, engine in (
+                ("song", "music", "pulse"),
+                ("picture", "image", "prism"),
+            ):
+                if name not in specs:
+                    continue
+                try:
+                    if specs[name]["engine"] != engine:
+                        continue
+                    data[name] = unpack_spec(specs[name])
+                    for action in ("undo", "redo"):
+                        k = kind + "_" + action
+                        data[k] = [
+                            unpack_spec(v)
+                            for v in specs.get(k, [])[-4:]
+                            if v["engine"] == engine
+                        ]
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    AttributeError,
+                    RecursionError,
+                ):
+                    continue
         return data
     except (ValueError, TypeError, RecursionError, KeyError):
         return {}

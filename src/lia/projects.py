@@ -7,14 +7,18 @@ from .scene_edit import MAX_PIXELS
 from .atlas import Layer, COLORS, SUBJECTS, recipes
 
 
-def save(spec, path):
+def pack_spec(spec):
     from .prism import Picture
 
-    data = {
+    return {
         "version": 1,
         "engine": "prism" if isinstance(spec, Picture) else "pulse",
         "settings": asdict(spec),
     }
+
+
+def save(spec, path):
+    data = pack_spec(spec)
     target = Path(path).with_suffix(".json")
     target.write_text(json.dumps(data, indent=2, allow_nan=False), encoding="utf8")
     return target
@@ -104,6 +108,19 @@ def picture(data):
 
 
 def load(path):
+    try:
+        with Path(path).open("rb") as stream:
+            raw = stream.read(65537)
+        if len(raw) > 65536:
+            raise ValueError
+        data = json.loads(raw)
+        return unpack_spec(data)
+    except (TypeError, KeyError, AttributeError, ValueError, RecursionError) as e:
+        raise ValueError("Invalid LIA project or unsupported version.") from e
+
+
+def unpack_spec(data):
+    """Use one validator for project files, undo and bounded chat state."""
     from .music import Song, VOICES
     from .instruments import ALIASES
     from .score import TRACKS, SECTIONS
@@ -111,14 +128,9 @@ def load(path):
     import re
 
     try:
-        with Path(path).open("rb") as stream:
-            raw = stream.read(65537)
-        if len(raw) > 65536:
-            raise ValueError
-        data = json.loads(raw)
         if data["version"] != 1:
             raise ValueError
-        d = data["settings"]
+        d = dict(data["settings"])
         if data["engine"] == "prism":
             return picture(d)
         if data["engine"] != "pulse":
@@ -134,6 +146,11 @@ def load(path):
         if (
             s.singer
             and s.singer not in (*VOICES, *SPEAKERS)
+            or type(s.theme) is not str
+            or len(s.theme) > 180
+            or any(
+                type(v) is not bool for v in (s.dark, s.drums, s.smooth_harmony, s.lift)
+            )
             or len(s.parts) > 7
             or any(p not in ALIASES for p in s.parts)
             or len(s.syllables) > 32
@@ -200,7 +217,7 @@ def remember(ctx, kind, before, after):
     ctx[kind + "_redo"] = []
 
 
-def history(ctx, kind, action):
+def history(ctx, kind, action, cancel=None):
     from .prism import image_turn
     from .music import music_turn
 
@@ -210,9 +227,9 @@ def history(ctx, kind, action):
         return "Nothing to " + action + "."
     spec = stack[-1]
     result = (
-        image_turn("", None, None, snapshot=spec)
+        image_turn("", None, None, snapshot=spec, cancel=cancel)
         if kind == "image"
-        else music_turn("", None, snapshot=spec)
+        else music_turn("", None, snapshot=spec, cancel=cancel)
     )
     text, new = result
     if new:
