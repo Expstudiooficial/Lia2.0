@@ -60,9 +60,19 @@ class ShellTests(unittest.TestCase):
         )
         self.shell.select("Image")
         self.assertTrue(self.shell.route("3d blue cube").startswith("/image "))
-        self.assertEqual(
-            {e.key for e in self.a.effort_control.options}, {e.value for e in Effort}
-        )
+        slider = self.a.effort_control
+        self.assertIsInstance(slider, ft.Slider)
+        self.assertEqual(slider.divisions, len(Effort) - 1)
+        for pos, level in enumerate(Effort):
+            slider.value = pos
+            slider.on_change(SimpleNamespace(control=slider))
+            slider.on_change_end(SimpleNamespace(control=slider))
+            self.assertEqual(self.a.effort, level)
+            self.assertEqual(self.a.settings["effort"], level.value)
+            self.assertIn(
+                level.value.replace("_", " ").lower(),
+                self.a.effort_caption.value.lower(),
+            )
         self.shell.budget()
         self.assertTrue(self.dialog.content)
 
@@ -116,3 +126,76 @@ class ShellTests(unittest.TestCase):
         self.assertFalse((base / "test_invoice_total.py").exists())
         editor.back_to_chat()
         self.assertTrue(self.shell.transcript.visible)
+
+    def test_code_space_and_draft_boundaries(self):
+        chat = self.a.conversation_id
+        self.a.input_field.value = "chat draft"
+        for mode in ("Image", "Voice", "Music", "Chat"):
+            self.shell.select(mode)
+            self.assertEqual(self.a.conversation_id, chat)
+        self.shell.select("Code")
+        code = self.a.conversation_id
+        self.assertNotEqual(chat, code)
+        self.assertEqual(self.a.engine.memory.space(code), "code")
+        self.assertFalse(self.shell.picker.visible)
+        self.assertFalse(self.shell.mic_button.visible)
+        self.assertFalse(self.a.input_field.value)
+        self.a.input_field.value = "code draft"
+        self.a._open_conversation(chat)
+        self.assertEqual(self.a.conversation_id, code)
+        self.shell.select("Image")
+        self.assertEqual(self.a.conversation_id, chat)
+        self.assertEqual(self.a.input_field.value, "chat draft")
+        self.shell.select("Code")
+        self.assertEqual(self.a.conversation_id, code)
+        self.assertEqual(self.a.input_field.value, "code draft")
+        self.shell.new()
+        self.assertNotEqual(self.a.conversation_id, code)
+        self.assertEqual(self.a.engine.memory.space(self.a.conversation_id), "code")
+
+    def test_code_permission_and_revocation(self):
+        self.page.run_thread = lambda fn, *args: fn(*args)
+        self.shell.select("Code")
+        code = self.a.conversation_id
+        panel = self.shell.ensure_code()
+        project = self.root / "project"
+        project.mkdir()
+        target = project / "invoice.py"
+        target.write_text("def calculate(prices):\n    return sum(prices)\n")
+        panel.load(project)
+        self.assertEqual(panel.access, "ask")
+
+        def ask(text):
+            self.a.input_field.value = text
+            self.a._on_send(None)
+            return self.a.engine.memory.history(code)[-1].text
+
+        self.assertIn("invoice.py", ask("project summary"))
+        self.assertIn("calculate", ask("review this file"))
+        self.assertIn("invoice.py", ask("find function calculate"))
+        self.assertIn("indexed", ask("open ../outside.py"))
+        self.assertIn("Review", ask("rename calculate to total"))
+        self.assertIn("calculate", target.read_text())
+        self.dialog.actions[-1].on_click(None)
+        self.assertIn("total", target.read_text())
+        panel.set_access("edit")
+        self.assertIn("Applied", ask("rename total to amount"))
+        self.assertIn("amount", target.read_text())
+        panel.set_access("auto")
+        self.assertIn("Local checks", ask("rename amount to subtotal"))
+        self.assertIn("subtotal", target.read_text())
+        panel.prepare("Python tests")
+        self.assertIn("Run Python tests?", self.dialog.title.value)
+        panel.rollback()
+        self.assertIn("Review rollback", self.dialog.title.value)
+        self.shell.select("Chat")
+        self.assertEqual(self.dialog.title.value, "Close the project session?")
+        self.dialog.actions[-1].on_click(None)
+        self.assertIsNone(self.shell.code)
+        self.assertIsNone(panel.project)
+        self.assertFalse(panel.current())
+        self.assertIsNone(panel.runner)
+        self.shell.select("Code")
+        self.assertEqual(code, self.a.conversation_id)
+        self.assertIn("Choose a folder", ask("list project files"))
+        self.assertEqual(self.shell.ensure_code().access, "ask")

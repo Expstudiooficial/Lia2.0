@@ -335,6 +335,7 @@ class TemplateStore:
         self._db.execute("CREATE INDEX IF NOT EXISTS idx_templates_lang_intent "
                          "ON templates(language, intent)")
         self._db.commit()
+        self.reference = None
         self._count_cache: int | None = None
         self._df_cache: dict[str, int] = {}
         # Bounded parse/term caches: search re-scores the same top
@@ -420,6 +421,11 @@ class TemplateStore:
 
     @_locked
     def __len__(self) -> int:
+        return self.indexed_count() + (self.reference.total if self.reference else 0)
+
+    @_locked
+    def indexed_count(self) -> int:
+        """Count of templates indexed in SQLite, independent of reference books."""
         if self._count_cache is None:
             self._count_cache = int(self._db.execute(
                 "SELECT COUNT(*) c FROM templates").fetchone()["c"])
@@ -473,7 +479,12 @@ class TemplateStore:
     def load_json_file(self, path: str | Path) -> dict:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         items = data["templates"] if isinstance(data, dict) else data
-        return self.bulk_add(Template(**item) for item in items)
+        # Multiple fresh app windows may share a seed database. Acquire the
+        # writer slot before reading dedup indexes, not halfway through insert.
+        with self._db:
+            if not self._db.in_transaction:
+                self._db.execute("BEGIN IMMEDIATE")
+            return self.bulk_add(Template(**item) for item in items)
 
     @_locked
     def load_many(self, templates: Iterable[Template]) -> dict:
@@ -709,6 +720,9 @@ class TemplateStore:
 
     @_locked
     def get(self, template_id: str) -> Optional[Template]:
+        if self.reference and template_id.startswith("ref:"):
+            record = self.reference.get(template_id)
+            return record.template() if record else None
         loaded = self._load([template_id])
         return loaded[0] if loaded else None
 
@@ -717,7 +731,10 @@ class TemplateStore:
         rows = self._db.execute(
             "SELECT id FROM templates WHERE intent=? ORDER BY quality DESC LIMIT ?",
             (intent, limit)).fetchall()
-        return self._load([r["id"] for r in rows])
+        results = self._load([r["id"] for r in rows])
+        if self.reference and len(results) < limit and intent in self.reference.intents:
+            results.extend(r.template() for r in self.reference.by_intent(intent, limit - len(results)))
+        return results
 
     @_locked
     def by_purpose(self, term: str, *, intent: Optional[str] = None,
@@ -730,6 +747,11 @@ class TemplateStore:
         the template that explains it; purpose is the aboutness
         signal, so explain/what-is retrieval merges these first.
         """
+        exact = []
+        if self.reference and language in (None, "en"):
+            exact = self.reference.search(term, intent, None, limit)
+            if len(exact) >= limit or (exact and intent and intent in self.reference.intents):
+                return exact
         sql = "SELECT id FROM templates WHERE purpose LIKE ?"
         params: list = [f"%{term}%"]
         if intent:
@@ -741,7 +763,7 @@ class TemplateStore:
         sql += " ORDER BY quality DESC LIMIT ?"
         params.append(limit)
         rows = self._db.execute(sql, params).fetchall()
-        return self._load([r["id"] for r in rows])
+        return (exact + self._load([r["id"] for r in rows]))[:limit]
 
     @_locked
     def search(self, query: str, *, intent: Optional[str] = None,
@@ -762,8 +784,16 @@ class TemplateStore:
         for term in keywords(apply_synonyms(normalize(query))):
             if term not in terms:
                 terms.append(term)
-        total = max(len(self), 1)
+        total = max(self.indexed_count(), 1)
         excluded = set(exclude_ids)
+        exact = []
+        if self.reference and language in (None, "en"):
+            # Never score a spoken fragment as an instruction to define it.
+            exact = [ScoredTemplate(t, 12.0, [t.purpose]) for t in
+                     self.reference.search(query, intent, domain, limit + len(excluded))
+                     if t.id not in excluded][:limit]
+            if len(exact) >= limit or (exact and intent and intent in self.reference.intents):
+                return exact
         # Document frequency per query term, from the keyword index
         # (cached). Terms in >15% of the library (digits, "by", "from"
         # polluting keyword lists) have near-zero IDF: excluding them
@@ -819,7 +849,7 @@ class TemplateStore:
                 "ORDER BY quality DESC LIMIT ?",
                 (language, intent, self._stage2_limit)))
         if not candidate_ids:
-            return []
+            return exact
         stage2_cap = max(self._stage2_limit,
                          min(limit, 24 if self.low_memory else 40))
         if len(candidate_ids) > stage2_cap:
@@ -888,7 +918,7 @@ class TemplateStore:
             if score > 0:
                 scored.append(ScoredTemplate(template, round(score, 4), matched))
         scored.sort(key=lambda s: s.score, reverse=True)
-        return scored[:limit]
+        return (exact + scored)[:limit]
 
     @_locked
     def snapshot_to(self, path: str | Path) -> None:
@@ -922,6 +952,12 @@ class TemplateStore:
             "SELECT intent, COUNT(*) c FROM templates GROUP BY intent")}
         languages = {r["language"]: r["c"] for r in self._db.execute(
             "SELECT language, COUNT(*) c FROM templates GROUP BY language")}
+        if self.reference:
+            for mapping, more in ((domains, self.reference.domains),
+                                  (intents, self.reference.intents)):
+                for key, amount in more.items():
+                    mapping[key] = mapping.get(key, 0) + amount
+            languages["en"] = languages.get("en", 0) + self.reference.total
         return {"total": len(self), "domains": domains, "intents": intents,
                 "languages": languages}
 

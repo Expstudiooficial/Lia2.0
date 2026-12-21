@@ -1,6 +1,6 @@
 [project]
 name = "lia"
-version = "1.5.0"
+version = "1.6.0"
 description = "Cofriend with LIA, Prism and Pulse"
 requires-python = ">=3.10"
 dependencies = [
@@ -13,8 +13,8 @@ dependencies = [
 ]
 
 [tool.flet]
-build_number = 11
-build_version = "1.5.0"
+build_number = 12
+build_version = "1.6.0"
 org = "com.expstudio"
 product = "Cofriend"
 description = "LIA 2.0 - NTOC/PI intelligence system (No Training, Only Code)"

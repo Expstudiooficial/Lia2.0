@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lia-pi"
-version = "2.0.0a26"
+version = "2.0.0a27"
 description = "LIA 2.0 starter engine for NTOC and PI research"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,7 +28,7 @@ lia = "lia.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-lia = ["data/voice_licenses/*.txt", "data/image_templates/*.json", "data/image_templates/*.jpg", "data/seed_*.json"]
+lia = ["data/reference/*.lia", "data/reference/*.json", "data/reference/*.txt", "data/voice_licenses/*.txt", "data/image_templates/*.json", "data/image_templates/*.jpg", "data/seed_*.json"]
 
 [project.optional-dependencies]
 voice = ["numpy>=1.24"]

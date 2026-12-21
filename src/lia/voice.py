@@ -15,9 +15,17 @@ def transcript(text):
 
 
 def spoken(text):
+    # Keep visual phonetics in chat. Read the actual word once, not its
+    # IPA slashes or the sequence of ARPAbet symbols and stress numbers.
+    if match := re.match(r"^([^\n/]{1,60}) — /[^/\n]+/ \(US\)\.", text):
+        return f"{match[1]}. The pronunciation guide is in the chat."
     text = re.sub(r"```.*?(?:```|$)", "The code is in the chat.", text, flags=re.S)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"(?:https?://|file:|[A-Za-z]:[\\/]|/)[^\s]+", "", text)
+    text = re.sub(r"(?:https?://|file:|[A-Za-z]:[\\/]|(?<!\S)/)[^\s]+", "", text)
+    text = re.sub(r"\b(\d+)/(\d+)\b", r"\1 over \2", text)
+    text = re.sub(
+        r"\b([A-Za-z]+(?:_[A-Za-z]+)*)/([A-Za-z]+(?:_[A-Za-z]+)*)\b", r"\1, \2", text
+    )
     equation = re.fullmatch(r"[0-9+*/ .()-]+ = (-?[0-9.]+)", text)
     if equation:
         return f"The answer is {equation[1]}."

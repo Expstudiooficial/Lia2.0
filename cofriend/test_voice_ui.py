@@ -158,3 +158,43 @@ class VoiceUI(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(panel.device.disabled)
         await panel.close()
         self.assertFalse(panel.device.disabled)
+
+    async def test_transcript_review_is_private_until_sent(self):
+        from lia.voice_ui import VoicePanel
+        from lia.reasoning import Effort
+
+        app = Mock(
+            engine=Mock(), effort=Effort.AUTO, conversation_id=21, speaker="af_heart"
+        )
+        panel = VoicePanel(app)
+        self.addAsyncCleanup(panel.close)
+        panel.mic = AsyncMock()
+        panel.detector = Mock()
+        panel.player = AsyncMock()
+        panel.running = True
+        panel.review.value = True
+        with patch("lia.voice_ui.transcribe", return_value="wrong phrase"):
+            await panel.turn([], 0)
+            await panel.stream(SimpleNamespace(chunk=b"1234"))
+            panel.detector.feed.assert_not_called()
+            self.assertTrue(panel.correction.visible)
+            self.assertEqual(panel.draft.value, "wrong phrase")
+            await panel.discard_draft(None)
+            self.assertFalse(panel.correction.visible)
+            self.assertEqual(panel.draft.value, "")
+            await panel.turn([], panel.model.generation)
+        self.assertTrue(panel.correction.visible)
+        panel.draft.value = "/music 5s"
+        await panel.submit_draft(None)
+        app.engine.respond.assert_not_called()
+        panel.draft.value = "What are we gonna do?"
+        app.engine.respond.return_value = SimpleNamespace(
+            text="Try a riddle.", message_id=7
+        )
+        with patch("lia.voice_ui.phrases", return_value=[]):
+            await panel.submit_draft(None)
+            await panel.submit_draft(None)
+        app.engine.respond.assert_called_once()
+        self.assertEqual(app.engine.respond.call_args.args[0], "What are we gonna do?")
+        self.assertFalse(panel.correction.visible)
+        self.assertTrue(panel.reply.visible)

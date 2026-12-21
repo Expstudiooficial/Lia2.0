@@ -24,9 +24,26 @@ def stage(target, full=True):
         dirs_exist_ok=True,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.db", "packs"),
     )
-    for name in ("app_features", "gui", "reactions", "workbench", "studio_ui", "voice_ui", "shell_ui", "code_ui", "sheet_ui"):
+    for name in (
+        "app_features",
+        "gui",
+        "reactions",
+        "workbench",
+        "studio_ui",
+        "voice_ui",
+        "shell_ui",
+        "code_ui",
+        "sheet_ui",
+    ):
         shutil.copyfile(ROOT / (name + ".py"), lia / (name + ".py"))
     if full:
+        books = lia / "data" / "reference"
+        catalog = json.loads((books / "manifest.json").read_bytes())
+        for book in ("places", "sound", "words", "names"):
+            payload = (books / (book + ".lia")).read_bytes()
+            if hashlib.sha256(payload).hexdigest() != catalog[book]["sha256"]:
+                raise ValueError("Mismatched reference book " + book)
+        del payload
         source = ROOT / "packs"
         dest = lia / "data" / "packs"
         dest.mkdir(exist_ok=True)

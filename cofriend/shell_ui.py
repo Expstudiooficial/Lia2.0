@@ -31,11 +31,11 @@ MODES = {
         I.CODE,
         "Cofriend Code",
         "Build something together",
-        "Describe the function, paste an error or attach code…",
-        ("Write Python", "Review code", "Open project"),
+        "Ask about your project or describe a change…",
+        ("Write Python", "Review file", "Open editor"),
         (
             "Write a Python function to remove duplicates from a list",
-            "/review",
+            "Review the active file",
             "files",
         ),
     ),
@@ -130,6 +130,48 @@ class Shell:
         self.a = a
         self.page = a.page
         self.mode = "Chat"
+        self.last = {}
+        self.drafts = {}
+        self.shared_mode = "Chat"
+        self.new_button = ft.FilledTonalButton(
+            content="New chat",
+            icon=I.EDIT_OUTLINED,
+            width=218,
+            height=42,
+            on_click=lambda e: self.new(),
+        )
+        self.library_label = ft.Text(
+            "Chats", weight=ft.FontWeight.W_600, expand=True, size=13
+        )
+        self.file_label = ft.Text(
+            "Choose folder",
+            size=13,
+            no_wrap=True,
+            overflow=ft.TextOverflow.ELLIPSIS,
+            expand=True,
+        )
+        self.file_button = ft.Container(
+            ft.Row(
+                [ft.Icon(I.FOLDER_OPEN_ROUNDED, size=17), self.file_label], spacing=7
+            ),
+            border_radius=18,
+            ink=True,
+            padding=ft.Padding.symmetric(horizontal=10, vertical=8),
+            bgcolor=C.SURFACE_CONTAINER_HIGH,
+            on_click=self.pick_project,
+            expand=True,
+        )
+        self.grant = ft.TextButton(
+            content="Ask",
+            icon=I.SHIELD_OUTLINED,
+            tooltip="Folder permissions",
+            on_click=lambda e: self.permissions(),
+        )
+        self.disconnect = icon(I.LINK_OFF, "Disconnect folder", self.disconnect_project)
+        self.project_bar = ft.Row(
+            [self.file_button, self.grant, self.disconnect], spacing=5, visible=False
+        )
+
         self.view = "active"
         self.query = ""
         self.limit = 35
@@ -152,10 +194,13 @@ class Shell:
         )
         self.picker = ft.PopupMenuButton(
             icon=I.KEYBOARD_ARROW_DOWN,
-            tooltip="Switch workspace",
+            tooltip="Switch tools in this conversation",
             items=[
-                ft.PopupMenuItem(content=k, on_click=lambda e, m=k: self.select(m))
-                for k in MODES
+                ft.PopupMenuItem(
+                    content=v[1], icon=v[0], on_click=lambda e, m=k: self.select(m)
+                )
+                for k, v in MODES.items()
+                if k != "Code"
             ],
         )
         self.sidebar.content = ft.Column(
@@ -170,21 +215,13 @@ class Shell:
                     ]
                 ),
                 ft.Container(height=5),
-                ft.FilledTonalButton(
-                    content="New chat",
-                    icon=I.ADD,
-                    width=218,
-                    height=40,
-                    on_click=lambda e: self.new(),
-                ),
+                self.new_button,
                 ft.Container(height=4),
                 self.nav,
                 ft.Divider(height=16, color=C.OUTLINE_VARIANT),
                 ft.Row(
                     [
-                        ft.Text(
-                            "Library", weight=ft.FontWeight.W_600, expand=True, size=13
-                        ),
+                        self.library_label,
                         ft.PopupMenuButton(
                             icon=I.FILTER_LIST,
                             tooltip="Chat folders",
@@ -224,7 +261,10 @@ class Shell:
         a.search_field.dense = True
         a.search_field.hint_text = "Find chats"
         a.search_field.text_size = 13
-        a.search_field.border_radius = 12
+        a.search_field.border_radius = 22
+        a.search_field.border = ft.OutlineInputBorder()
+        a.search_field.border_color = C.TRANSPARENT
+        a.search_field.bgcolor = C.SURFACE_CONTAINER_HIGH
         self.open_button = icon(I.MENU, "Toggle sidebar", self.toggle)
         self.tools = ft.Row(spacing=0)
         self.header = ft.Row(
@@ -241,10 +281,10 @@ class Shell:
         )
         self.banner = ft.Container(content=a.library)
         self.bottom = bottom
-        self.bottom.margin = ft.Margin.only(left=10, right=10, bottom=12)
+        self.bottom.margin = ft.Margin.only(left=12, right=12, bottom=16)
         self.bottom.padding = ft.Padding.symmetric(horizontal=12, vertical=9)
         self.bottom.bgcolor = C.SURFACE_CONTAINER
-        self.bottom.border_radius = 22
+        self.bottom.border_radius = 27
         self.bottom.border = ft.Border.all(1, C.OUTLINE_VARIANT)
         self.bottom.content.spacing = 5
         a.input_field.border = ft.NoInputBorder()
@@ -255,37 +295,52 @@ class Shell:
         a.send_button.icon_color = C.ON_PRIMARY
         a.send_button.icon = I.ARROW_UPWARD
         a.attach_button.icon = I.ADD_CIRCLE_OUTLINE
-        a.effort_control.width = 131
-        a.effort_control.text_size = 12
-        a.effort_control.label = None
-        a.effort_control.border_radius = 13
-        a.effort_control.content_padding = ft.Padding.symmetric(
-            horizontal=11, vertical=7
+        self.effort_bar = ft.Container(
+            content=ft.Column(
+                [
+                    ft.Row(
+                        [
+                            ft.Icon(I.AUTO_AWESOME, size=12, color="#459EFF"),
+                            a.effort_caption,
+                        ],
+                        alignment=ft.MainAxisAlignment.CENTER,
+                        spacing=5,
+                    ),
+                    ft.Row([a.effort_control], spacing=0),
+                ],
+                spacing=0,
+                tight=True,
+            ),
+            width=210,
+            theme=ft.Theme(
+                slider_theme=ft.SliderTheme(
+                    track_height=14,
+                    active_tick_mark_color="#8FC9FF",
+                    inactive_tick_mark_color=C.ON_SURFACE_VARIANT,
+                    inactive_track_color=C.SURFACE_CONTAINER_HIGHEST,
+                )
+            ),
         )
+        self.mic_button = icon(I.MIC_NONE, "Talk to LIA", lambda: self.go("voice"), 21)
+        self.limits_button = icon(I.ALL_INCLUSIVE, "Reasoning limits", self.budget, 19)
         a.suggestions_row.visible = False
         self.toolrow = self.bottom.content.controls[2]
         more = self.toolrow.controls[4]
         self.toolrow.controls = [
             a.attach_button,
             icon(I.PUBLIC, "Search web", a._show_web_search),
-            icon(I.TUNE, "Reasoning limits", self.budget),
             more,
             ft.Container(expand=True),
-            a.effort_control,
-            ft.IconButton(
-                icon=I.MIC_NONE,
-                tooltip="Talk to LIA",
-                on_click=a._voice,
-                icon_size=20,
-                padding=6,
-                visual_density=ft.VisualDensity.COMPACT,
-            ),
+            self.effort_bar,
+            self.limits_button,
+            self.mic_button,
             a.send_button,
         ]
         self.toolrow.spacing = 2
         self.more = more
         self.activity = ft.Row([a.spinner, a.status, self.banner], spacing=8)
         self.bottom.content.controls = [
+            self.project_bar,
             a.attachments_row,
             ft.Row([a.input_field]),
             self.toolrow,
@@ -352,10 +407,23 @@ class Shell:
         self.open_button.visible = not self.sidebar.visible
         width = min(900, w - (245 if self.sidebar.visible and not compact else 0))
         self.a.workspace.width = width
-        self.more.visible = width >= 445
-        self.toolrow.controls[2].visible = width >= 380
-        self.toolrow.controls[1].visible = width >= 350
-        self.a.effort_control.width = 112 if width < 440 else 131
+        self.more.visible = width >= 495
+        self.toolrow.controls[1].visible = width >= 425
+        self.effort_bar.width = max(
+            104,
+            min(226, width - (278 if width >= 495 else 225 if width >= 425 else 204)),
+        )
+        self.limits_button.visible = width >= 330
+        self.mic_button.visible = self.mode != "Code"
+        self.bottom.margin = ft.Margin.only(
+            left=7 if width < 490 else 12,
+            right=7 if width < 490 else 12,
+            bottom=9 if width < 490 else 16,
+        )
+        self.nav.visible = (getattr(self.page, "height", None) or 700) > 360
+        self.sidebar.content.spacing = (
+            4 if (getattr(self.page, "height", None) or 700) < 670 else 8
+        )
         self.banner.visible = width >= 595
         self.a.input_field.min_lines = 1 if width < 510 else 2
         self.tools.visible = width >= 350
@@ -377,12 +445,182 @@ class Shell:
         self.a.chat_list.visible = not visible
 
     def new(self):
-        if self.a._busy:
-            return
         self.a._new_conversation()
+
+    @property
+    def space(self):
+        return "code" if self.mode == "Code" else "chat"
+
+    def blocked(self, internal=False):
+        if (
+            self.a._busy
+            and not internal
+            or self.a.voice_panel
+            or (self.code and self.code.pending)
+        ):
+            self.a._snack("Finish the current task first.")
+            return True
+        return False
+
+    def forget(self, cid):
+        self.drafts.pop(cid, None)
+        for key, value in list(self.last.items()):
+            if value == cid:
+                self.last.pop(key, None)
+        if self.code and self.code.owner == cid:
+            self.detach()
+
+    def detach(self):
+        if self.code:
+            self.code.close_access()
+            self.main.controls.remove(self.code.root)
+            self.transcript.visible = True
+            self.code = None
+        self.sync_project()
+
+    def sync_thread(self):
+        if self.a.conversation_id:
+            self.last[self.space] = self.a.conversation_id
+        self.sync_project()
+
+    def activate(
+        self,
+        mode,
+        *,
+        cid=None,
+        new=False,
+        restore=False,
+        internal=False,
+        confirmed=False,
+    ):
+        """Switch tools inside a normal chat, or open a separate Code history."""
+        if self.blocked(internal) or not self.a._require_engine():
+            return
+        a = self.a
+        memory = a.engine.memory
+        target = "code" if mode == "Code" else "chat"
+        if cid is not None and memory.space(cid) != target:
+            return
+        if not (new or restore or cid or target != self.space):
+            self._display(mode)
+            return
+        if not new and cid is None:
+            remembered = self.last.get(target)
+            items = memory.chats(limit=500, space=target)
+            cid = next(
+                (x["id"] for x in items if x["id"] == remembered),
+                items[0]["id"] if items else None,
+            )
+        if self.code and (target != "code" or cid != self.code.owner):
+            if (
+                self.code.project
+                and (self.code.dirty() or self.code.project.undo)
+                and not confirmed
+            ):
+                return self.code.message(
+                    "Close the project session?",
+                    ft.Text(
+                        "Unsaved buffers and undo points will close. Files on disk and the conversation will stay intact."
+                    ),
+                    "Close session",
+                    lambda: self.activate(
+                        mode,
+                        cid=cid,
+                        new=new,
+                        restore=restore,
+                        internal=internal,
+                        confirmed=True,
+                    ),
+                )
+            self.detach()
+        if cid is None:
+            cid = memory.create_conversation(
+                "New project" if target == "code" else "Conversation", space=target
+            )
+        if a.conversation_id != cid:
+            if a.conversation_id and memory.space(a.conversation_id):
+                draft = a.input_field.value or ""
+                if draft:
+                    self.drafts[a.conversation_id] = draft
+                else:
+                    self.drafts.pop(a.conversation_id, None)
+            a.input_field.value = self.drafts.pop(cid, "")
+            self.view = "active"
+            self.query = ""
+            self.limit = 35
+            a.search_field.value = ""
+            self._display(mode, update=False)
+            a._switch_thread(cid)
+            self.sync_thread()
+        else:
+            self._display(mode, update=False)
         self.empty()
         self.close()
         self.page.update()
+
+    def ensure_code(self):
+        if (
+            self.space != "code"
+            or not self.a.engine
+            or self.a.engine.memory.space(self.a.conversation_id) != "code"
+        ):
+            return
+        if not self.code:
+            from .code_ui import CodePanel
+
+            self.code = CodePanel(self.a)
+            self.code.root.visible = False
+            self.main.controls.append(self.code.root)
+        return self.code
+
+    def sync_project(self):
+        panel = getattr(self, "code", None)
+        project = panel.project if panel else None
+        self.disconnect.visible = bool(project)
+        self.file_label.value = (
+            (project.root.name + ("  /  " + panel.active if panel.active else ""))
+            if project
+            else "Choose folder"
+        )
+        self.file_button.tooltip = (
+            "Change project folder"
+            if project
+            else "Give this thread access to a folder"
+        )
+        self.grant.content = panel.access_label if panel else "Ask"
+        self.grant.disabled = not project
+
+    async def pick_project(self, event):
+        if not self.blocked() and (code := self.ensure_code()):
+            await code.open()
+
+    def permissions(self):
+        if self.code and self.code.project:
+            self.code.permissions()
+
+    def disconnect_project(self):
+        if self.blocked() or not self.code:
+            return
+
+        def disconnect():
+            self.detach()
+            self.page.update()
+
+        if self.code.dirty() or self.code.project.undo:
+            return self.code.message(
+                "Disconnect folder?",
+                ft.Text("Unsaved buffers and undo points will close."),
+                "Disconnect",
+                disconnect,
+            )
+        disconnect()
+
+    def project_request(self, message):
+        if self.space != "code":
+            return False
+        from .code_ui import project_request
+
+        return project_request(self, message)
 
     def go(self, cmd):
         if cmd == "files":
@@ -393,24 +631,43 @@ class Shell:
         self.page.run_task(self.a._focus_composer)
 
     def code_view(self, visible):
-        if visible and not self.code:
-            from .code_ui import CodePanel
-
-            self.code = CodePanel(self.a)
-            self.main.controls.append(self.code.root)
+        if visible and not self.ensure_code():
+            return
         if self.code:
             self.code.root.visible = visible
             self.transcript.visible = not visible
             self.code.resize()
         if visible:
             self.close()
+        self.sync_project()
         self.page.update()
 
     def select(self, mode, update=True):
+        if mode not in MODES:
+            return
+        if update:
+            return self.activate(mode)
+        self._display(mode, False)
+
+    def _display(self, mode, update=True):
         if self.code and self.code.root.visible:
             self.code_view(False)
         self.mode = mode
         a = self.a
+        if mode != "Code":
+            self.shared_mode = mode
+        self.picker.visible = mode != "Code"
+        self.new_button.content = "New Code thread" if mode == "Code" else "New chat"
+        self.library_label.value = "Code threads" if mode == "Code" else "Chats"
+        a.search_field.hint_text = (
+            "Find Code threads" if mode == "Code" else "Find chats"
+        )
+        a.attach_button.tooltip = (
+            "Choose project folder" if mode == "Code" else "Attach files"
+        )
+        self.project_bar.visible = mode == "Code"
+        self.mic_button.visible = mode != "Code"
+        self.sync_project()
         dark = (
             self.page.theme_mode == ft.ThemeMode.DARK
             or self.page.theme_mode == ft.ThemeMode.SYSTEM
@@ -430,7 +687,7 @@ class Shell:
                             color=tint if k == mode else C.ON_SURFACE_VARIANT,
                         ),
                         ft.Text(
-                            k,
+                            "Cofriend Code" if k == "Code" else k,
                             size=14,
                             weight=(
                                 ft.FontWeight.W_600
@@ -442,19 +699,30 @@ class Shell:
                     spacing=13,
                 ),
                 padding=ft.Padding.symmetric(horizontal=14, vertical=10),
-                border_radius=11,
-                bgcolor=C.SURFACE_CONTAINER_HIGHEST if k == mode else None,
+                border_radius=20,
+                bgcolor=C.with_opacity(0.13, tint) if k == mode else None,
+                animate=(
+                    ft.Animation(155, ft.AnimationCurve.EASE_OUT)
+                    if a.settings.get("animations", True)
+                    else None
+                ),
                 ink=True,
                 on_click=lambda e, m=k: self.select(m),
             )
-            for k, v in MODES.items()
+            for k in ("Chat", "Image", "Music", "Voice", "Code")
+            for v in (MODES[k],)
         ]
+        self.nav.controls.insert(-1, ft.Divider(height=15, color=C.OUTLINE_VARIANT))
         a.input_field.hint_text = hint
         action = {
             "Chat": (I.SEARCH, "Search", a._show_search),
             "Image": (I.TUNE, "Image Studio", a._studio),
             "Music": (I.PIANO, "Music Studio", a._studio),
-            "Code": (I.FOLDER_OPEN, "Cofriend Code", lambda: self.code_view(True)),
+            "Code": (
+                I.CODE_ROUNDED,
+                "Toggle code editor",
+                lambda: self.code_view(not (self.code and self.code.root.visible)),
+            ),
             "Voice": (I.MIC_NONE, "Voice", lambda: self.go("voice")),
         }[mode]
         self.tools.controls = [
@@ -462,7 +730,7 @@ class Shell:
             icon(I.SETTINGS_OUTLINED, "Settings", a._show_settings),
         ]
         examples = [
-            ft.OutlinedButton(content=label, on_click=lambda e, c=cmd: self.go(c))
+            ft.FilledTonalButton(content=label, on_click=lambda e, c=cmd: self.go(c))
             for label, cmd in zip(labels, commands)
         ]
         self.hero.content = ft.Column(
@@ -498,7 +766,7 @@ class Shell:
         self.view = view
         self.limit = 35
         self.a.search_field.hint_text = {
-            "active": "Find chats",
+            "active": "Find Code threads" if self.space == "code" else "Find chats",
             "archive": "Archived chats",
             "trash": "Trash",
         }[view]
@@ -509,7 +777,9 @@ class Shell:
         if not a.engine:
             return
         self.query = query
-        rows = a.engine.memory.chats(self.view, query, limit=self.limit + 1)
+        rows = a.engine.memory.chats(
+            self.view, query, limit=self.limit + 1, space=self.space
+        )
         controls = []
         for chat in rows[: self.limit]:
             cid = chat["id"]
@@ -574,12 +844,28 @@ class Shell:
         self.limit = min(499, self.limit + 35)
         self.history(self.query)
 
-    def organize(self, c, action):
+    def organize(self, c, action, confirmed=False):
         a = self.a
-        if a._busy:
+        if self.blocked():
             return
         m = a.engine.memory
         cid = c["id"]
+        if (
+            action in ("archive", "trash")
+            and cid == a.conversation_id
+            and self.code
+            and self.code.project
+        ):
+            if (self.code.dirty() or self.code.project.undo) and not confirmed:
+                return self.code.message(
+                    "Close the project session?",
+                    ft.Text(
+                        "This closes unsaved buffers and undo points. Files on disk stay intact."
+                    ),
+                    "Close session",
+                    lambda: self.organize(c, action, True),
+                )
+            self.detach()
         if action == "rename":
             return a._rename_dialog(cid)
         if action == "delete":
@@ -593,7 +879,7 @@ class Shell:
         if action in ("trash", "restore"):
             m.organize(cid, trash=action == "trash")
         if action in ("trash", "archive") and a.conversation_id == cid:
-            rest = m.chats(limit=1)
+            rest = m.chats(limit=1, space=self.space)
             if rest:
                 a._open_conversation(rest[0]["id"])
             else:

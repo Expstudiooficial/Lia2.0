@@ -20,7 +20,8 @@ class PublicStarterTests(unittest.TestCase):
         self.addCleanup(self.engine.close)
 
     def test_seed_bundle_and_local_graph(self):
-        self.assertEqual(len(self.engine.templates), 383)
+        self.assertEqual(self.engine.templates.indexed_count(), 383)
+        self.assertEqual(len(self.engine.templates), 383 + self.engine.templates.reference.total)
         response = self.engine.respond('Which countries border both Italy and Germany?')
         self.assertIn('Austria, France, Switzerland', response.text)
 

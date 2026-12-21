@@ -2542,6 +2542,11 @@ class LiaEngine:
                     DATA_DIR / "seed_templates.json")
             else:
                 self._load_templates_cached()
+            # Exact reference lookup is available from the very first turn.
+            # It is separate from the legacy SQLite cache and its digest.
+            from .reference import Library
+            self.templates.reference = Library(DATA_DIR / "reference")
+            self.seed_counts["reference"] = self.templates.reference.total
             self._extend_vocabulary()
 
     def finish_loading(self) -> None:
@@ -2556,6 +2561,7 @@ class LiaEngine:
                 if self._closed or not self.packs_pending:
                     return
                 old = self.templates
+                loader.templates.reference = old.reference
                 self.templates = loader.templates
                 self.seed_counts.update(loader.seed_counts)
                 self.packs_pending = False
@@ -2944,6 +2950,7 @@ class LiaEngine:
         archived = message if store_as is None else store_as
         with self._respond_lock, Turn(effort, limits, cancel, observe) as turn:
             turn.store = self.memory
+            turn.library = self.templates.reference
             turn.event("read", "Reading the request")
             self._activate_context(conversation_id)
             previous = self._context
@@ -2957,9 +2964,16 @@ class LiaEngine:
                         turn.event("route", "Intent, context and local tools")
                         response = self._respond_locked(message, effort, conversation_id, store_as)
                         self._context.pop("reasoning_state", None)
-                    else:
+                        if archived == message and response.confidence <= .4 and not message.lstrip().startswith("/"):
+                            from .reference_queries import query
+                            state = {}
+                            result = query(message, {}, state, turn, fallback=True)
+                            if result:
+                                self._context["reasoning_state"] = state
+                    if result is not None:
                         response = Response(result.text, result.intent, turn.effort,
-                                            result.score, trace=list(result.evidence),
+                                            result.score, template_ids=turn.references,
+                                            trace=list(result.evidence),
                                             corrections=turn.corrections)
                         self._context.update(last_intent=result.intent, last_reply=result.text[:1800],
                                              last_user_text=message[:1800], last_text=normalize(message),

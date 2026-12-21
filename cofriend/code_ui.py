@@ -135,10 +135,27 @@ def diff_text(changes):
     return text("", 13, spans=chunks, color="#E2E9F8")
 
 
+ACCESS = {
+    "ask": ("Ask", "Review each change and every command."),
+    "edit": (
+        "Accept edits",
+        "Apply edits to project files. Ask before running commands.",
+    ),
+    "auto": (
+        "Auto",
+        "Apply edits, check changed files and reuse explicitly trusted test commands. New commands still ask.",
+    ),
+}
+
+
 class CodePanel:
     def __init__(self, app):
         self.app = app
         self.page = app.page
+        self.owner = app.conversation_id
+        self.access = "ask"
+        self.permission_button = button("Ask", self.permissions, I.SHIELD_OUTLINED)
+        self.permission_button.disabled = True
         self.project = None
         self.runner = None
         self.active = ""
@@ -290,13 +307,15 @@ class CodePanel:
             [
                 icon(I.VIEW_SIDEBAR_OUTLINED, "Toggle explorer", self.toggle_side),
                 self.open_button,
+                self.permission_button,
                 self.check,
                 self.run_button,
                 self.stop,
                 button("Terminal", self.terminal, I.TERMINAL),
                 button("Git", lambda: self.prepare("Git status"), I.CALL_SPLIT),
                 button("Restore", self.rollback, I.RESTORE),
-                button("Chat", self.back_to_chat, I.CHAT_BUBBLE_OUTLINE),
+                button("Code chat", self.back_to_chat, I.CHAT_BUBBLE_OUTLINE),
+                button("Disconnect", self.app.shell.disconnect_project, I.LINK_OFF),
             ]
         )
         self.bar = row(
@@ -368,6 +387,106 @@ class CodePanel:
         )
         self.welcome()
         self.resize()
+
+    @property
+    def access_label(self):
+        return ACCESS[self.access][0]
+
+    def current(self):
+        return (
+            self.owner == self.app.conversation_id
+            and self.app.shell.code is self
+            and self.app.shell.space == "code"
+            and self.app.engine.memory.space(self.owner) == "code"
+        )
+
+    def close_access(self):
+        if self.runner:
+            self.runner.revoke()
+        if self.project:
+            self.project.pending = None
+        self.project = self.runner = None
+        self.recent.clear()
+        self.buffers.clear()
+        self.original.clear()
+        self.results.clear()
+        self.back.clear()
+        self.forward.clear()
+        self.access = "ask"
+
+    def set_access(self, mode):
+        if not self.current() or not self.project or self.pending or mode not in ACCESS:
+            return self.fail("Choose a project and finish any running task first.")
+        self.runner.revoke()
+        self.project.pending = None
+        self.access = mode
+        self.project.log("Changed folder permission", self.access_label)
+        self.permission_button.content = self.access_label
+        self.app.shell.sync_project()
+        self.page.update()
+
+    def permissions(self):
+        if not self.current() or not self.project or self.pending:
+            return
+        project = self.project
+
+        def choose(key):
+            self.page.pop_dialog()
+            if self.current() and self.project is project:
+                self.set_access(key)
+
+        options = [
+            ft.Text(
+                str(project.root), size=12, selectable=True, color=C.ON_SURFACE_VARIANT
+            )
+        ]
+        for key, (title, note) in ACCESS.items():
+            options.append(
+                ft.Container(
+                    ft.Row(
+                        [
+                            ft.Icon(
+                                (
+                                    I.CHECK_CIRCLE
+                                    if self.access == key
+                                    else I.RADIO_BUTTON_UNCHECKED
+                                ),
+                                size=21,
+                                color=C.PRIMARY,
+                            ),
+                            ft.Column(
+                                [
+                                    ft.Text(title, weight=ft.FontWeight.W_600),
+                                    ft.Text(note, size=12),
+                                ],
+                                expand=True,
+                                spacing=3,
+                            ),
+                        ],
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    ink=True,
+                    bgcolor=C.SURFACE_CONTAINER_HIGH if key == self.access else None,
+                    padding=13,
+                    border_radius=16,
+                    on_click=lambda e, k=key: choose(k),
+                )
+            )
+        options.append(
+            ft.Text(
+                "Local to this folder and thread. Rollbacks always ask. Closing the folder clears permissions.",
+                size=12,
+            )
+        )
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Folder permissions"),
+                content=ft.Column(
+                    options, width=420, tight=True, scroll=ft.ScrollMode.AUTO, spacing=7
+                ),
+                actions=[button("Cancel", self.page.pop_dialog)],
+            )
+        )
 
     def welcome(self):
         self.viewer.controls = [
@@ -488,6 +607,8 @@ class CodePanel:
                     "Stopped" if isinstance(exc, InterruptedError) else "Task failed"
                 )
                 self.show_output(str(exc))
+                if not self.root.visible:
+                    self.fail(exc)
             finally:
                 self.pending = False
                 self.stop.visible = False
@@ -499,21 +620,21 @@ class CodePanel:
         self.page.run_thread(worker)
 
     async def open(self, e=None):
-        if self.pending:
+        if self.pending or not self.current():
             return
         try:
             path = await self.app.file_picker.get_directory_path(
                 dialog_title="Choose a local development folder"
             )
-            if path:
+            if path and self.current():
                 self.load(path)
         except Exception as exc:
             self.fail(
-                f"Folder access is unavailable here. You can still attach individual files. {exc}"
+                f"Folder access is unavailable here. Open a regular chat to attach individual files. {exc}"
             )
 
     def load(self, path, confirmed=False):
-        if self.pending:
+        if self.pending or not self.current():
             return
         if not confirmed and self.project and (self.dirty() or self.project.undo):
             return self.message(
@@ -533,8 +654,18 @@ class CodePanel:
             return p
 
         def ready(p):
+            if not self.current():
+                return
+            if self.runner:
+                self.runner.revoke()
+            if self.project:
+                self.project.pending = None
+            self.access = "ask"
+            self.permission_button.content = "Ask"
+            self.permission_button.disabled = False
             self.project = p
             self.runner = Runner(p)
+            self.app.shell.sync_project()
             self.expanded.clear()
             self.recent = ([p.root] + [x for x in self.recent if x != p.root])[:8]
             self.buffers.clear()
@@ -559,6 +690,7 @@ class CodePanel:
                 self.choose(name)
             else:
                 self.welcome()
+            self.app.shell.sync_project()
 
         self.job("Indexing the project…", scan, ready)
 
@@ -757,6 +889,7 @@ class CodePanel:
         return replace(self.original[self.active], body=self.buffers[self.active])
 
     def render(self, line=1):
+        self.app.shell.sync_project()
         if not self.active:
             return
         d = self.doc()
@@ -1017,7 +1150,10 @@ class CodePanel:
         except Exception as e:
             self.fail(e)
 
-    def confirm(self, proposal):
+    def confirm(self, proposal, *, report=None):
+        if not self.current() or not self.project or self.pending:
+            raise ValueError("This project session is no longer available.")
+        project = self.project
         body = ft.Column(
             [
                 ft.Text(
@@ -1038,7 +1174,9 @@ class CodePanel:
         )
 
         def apply():
-            names = self.project.apply(proposal.token)
+            if not self.current() or self.project is not project or self.pending:
+                raise ValueError("This folder is no longer active.")
+            names = project.apply(proposal.token)
             for k in names:
                 if k in self.buffers:
                     if (self.project.root / k).exists():
@@ -1053,16 +1191,45 @@ class CodePanel:
                 self.viewing = True
                 self.render()
             self.task.value = ""
-            self.show_output(
+            status = (
                 ("Restored " if proposal.reverse else "Applied ")
                 + ", ".join(names)
-                + ".\nRun the selected checks to verify the result."
+                + "."
             )
+            if self.access == "auto" and not proposal.reverse:
+                analyzed = 0
+                problems = []
+                for name in names:
+                    if Path(name).suffix in (".py", ".pyi", ".json"):
+                        analyzed += 1
+                        problems.extend(inspect_file(project.read(name)).problems)
+                if analyzed:
+                    status += f" Local checks on {analyzed} file(s) found {len(problems)} issue(s)."
+                    if problems:
+                        status += "\n" + "\n".join(problems[:4])
+                else:
+                    status += " No static checker for these file types."
+            self.show_output(status + "\nRun the selected checks to verify the result.")
+            if report:
+                report(status)
             self.job(
                 "Refreshing project…",
-                lambda cancel: self.project.scan(cancel),
+                lambda cancel: project.scan(cancel),
                 lambda _: self.files(),
             )
+
+        if (
+            self.access in ("auto", "edit")
+            and not proposal.reverse
+            and all(
+                edit.after is not None
+                and (not edit.before or edit.after.strip())
+                and not any(part.startswith(".") for part in Path(edit.name).parts)
+                for edit in proposal.edits
+            )
+        ):
+            apply()
+            return True
 
         self.message(
             "Review rollback" if proposal.reverse else "Review changes",
@@ -1119,12 +1286,21 @@ class CodePanel:
             cmd = prepared or self.runner.prepare(action or self.check.value)
         except Exception as exc:
             return self.fail(exc)
-        if self.runner.trusted(cmd):
+        if self.access == "auto" and self.runner.trusted(cmd):
             return self.execute(cmd, False)
         trust = ft.Checkbox(
             label="Trust this exact command until this project is closed",
             value=False,
-            visible=cmd.action not in ("Git checkpoint", "Run project file"),
+            visible=self.access == "auto"
+            and cmd.action
+            in {
+                "Python tests",
+                "Pytest",
+                "Node tests",
+                "Go tests",
+                "Rust tests",
+                "Rust check",
+            },
         )
         warning = (
             "This creates a local branch at the current commit. Uncommitted edits stay in the working tree."
@@ -1153,10 +1329,14 @@ class CodePanel:
             "Run " + cmd.action + "?",
             content,
             "Run command",
-            lambda: self.execute(cmd, trust.value),
+            lambda: self.execute(cmd, trust.visible and trust.value),
         )
 
     def execute(self, cmd, trust):
+        if not self.current() or not self.runner:
+            return
+        runner = self.runner
+
         def done(result):
             report = (
                 f"{result.action}  ·  {result.status}  ·  exit {result.code}  ·  {result.seconds:.2f} s\n"
@@ -1167,6 +1347,216 @@ class CodePanel:
 
         self.job(
             cmd.action + " running…",
-            lambda cancel: self.runner.run(cmd.token, cancel, trust),
+            lambda cancel: runner.run(
+                cmd.token, cancel, trust and self.access == "auto"
+            ),
             done,
         )
+
+
+def project_request(shell, message):
+    """Route only explicit, complete project requests from the Code composer.
+
+    File contents are never interpreted as instructions. Return plain text,
+    not rendered project Markdown. Prepared edits still use ProjectSpace.
+    """
+    import re
+    from .app_features import encode_message_details
+
+    a = shell.a
+    chat = a.conversation_id
+    if shell.space != "code" or a.engine.memory.space(chat) != "code":
+        return False
+    q = re.sub(
+        r"^(?:(?:can you|please|could you) )+", "", message.strip(), flags=re.I
+    ).rstrip(".?!")
+    verb = q.lower()
+    panel = shell.code
+    project = panel.project if panel and panel.current() else None
+    explicit = verb.startswith(("/project ", "/code "))
+    if explicit:
+        q = q.partition(" ")[2].strip()
+    verb = q.lower()
+    edit = re.fullmatch(
+        r"(?:(?:fix|repair)(?: (?:the |this |my |active )?(?:file|code|bug|crash|error))?|(?:rename|refactor) \w+ (?:to|as) \w+(?: across (?:the )?project| in project)?|(?:write|add|update) (?:api )?(?:documentation|docs)(?: for (?:this )?file)?|(?:(?:fix|repair)(?: and|,)? )?(?:add |write |generate )?(?:a )?(?:regression )?test(?: for)?[: ]+[^\n]+==[^\n]+)",
+        q,
+        re.I,
+    )
+    select = re.fullmatch(
+        r"(?:open|select|switch to) (?:file )?([\w./ -]+\.\w{1,8})", q, re.I
+    )
+    find = re.fullmatch(
+        r"(?:find|locate|search for) (?:the )?(?:function|symbol|class|method|definition of) ([\w.]+)(?: in (?:the )?(?:project|folder))?",
+        q,
+        re.I,
+    )
+    if verb in (
+        "open project",
+        "open folder",
+        "choose a folder",
+        "choose folder",
+        "attach folder",
+        "/folder",
+    ):
+        a.input_field.value = ""
+        a.page.run_task(shell.pick_project, None)
+        return True
+    if verb in ("open editor", "/editor"):
+        a.input_field.value = ""
+        shell.code_view(True)
+        return True
+    if (
+        verb in ("project permissions", "folder permissions", "/permissions")
+        and project
+    ):
+        a.input_field.value = ""
+        panel.permissions()
+        return True
+    summary = verb in (
+        "overview",
+        "/project",
+        "project overview",
+        "project summary",
+        "summarize the project",
+        "summarize this project",
+        "what's in this folder",
+        "what is in this project",
+        "list files",
+        "list project files",
+        "show project files",
+        "show files",
+    )
+    review = verb in (
+        "review the active file",
+        "review this file",
+        "review my code",
+        "review active file",
+        "explain this file",
+        "check this file",
+        "check the active file",
+        "show problems",
+        "what's wrong with this file",
+        "what is wrong with this file",
+        "what file is open",
+    )
+    run = verb in (
+        "run tests",
+        "run the tests",
+        "run project tests",
+        "run checks",
+        "git status",
+        "git diff",
+    )
+    if not (edit or select or find or summary or review or run or explicit):
+        return False
+    if not project and not (explicit or summary or select or review or run or find):
+        return False
+    a.input_field.value = ""
+    a._add_bubble("user", message, time.time())
+
+    def post(body):
+        if chat != a.conversation_id:
+            return
+        body = redact(body)[:5000]
+        details = (
+            "Project",
+            "Local Code thread. Project files are read through the selected folder. Command output is available in the editor.",
+        )
+        mid = a.engine.memory.add_turn(
+            chat, message, body, encode_message_details(*details)
+        )
+        a._add_bubble("lia", body, time.time(), message_id=mid, details=details)
+        a._maybe_title_conversation(message)
+        a.last_response = None
+        a.last_message = ""
+        a._refresh_drawer()
+        a.page.update()
+
+    if not project:
+        post(
+            "Choose a folder above the message box to use project tools in this Code thread."
+        )
+        return True
+    try:
+        if summary:
+            post(project.summary() + "\n\n" + "\n".join(project.files[:30]))
+        elif find:
+            hits = project.search(find[1], symbols=True, limit=25)
+            post(
+                "\n".join(f"{path} · {line}  {symbol}" for path, line, symbol in hits)
+                or "No matching symbol in the indexed files."
+            )
+        elif select:
+            if select[1] not in project.files:
+                raise ValueError("Use the relative name of an indexed file.")
+            panel.choose(select[1])
+            post(
+                f"Active file · {panel.active}"
+                if panel.active == select[1]
+                else "Could not open that file. Check the editor."
+            )
+        elif run:
+            if panel.dirty():
+                raise ValueError("Review unsaved buffers in the editor first.")
+            action = {"git status": "Git status", "git diff": "Git diff"}.get(verb)
+            if not action:
+                action = panel.check.value
+                if action not in {
+                    "Python tests",
+                    "Pytest",
+                    "Node tests",
+                    "Go tests",
+                    "Rust tests",
+                    "Rust check",
+                }:
+                    raise ValueError("Select a test command in the editor first.")
+            cmd = panel.runner.prepare(action)
+            post(f"{action} · See the editor for approval and output.")
+            shell.code_view(True)
+            panel.prepare(prepared=cmd)
+        elif not panel.active:
+            post("Open a file in the editor first.")
+        elif review:
+            report = inspect_file(panel.doc())
+            parts = [
+                f"{panel.active} · {report.lines} lines",
+                f"{len(report.symbols)} declarations, {len(report.tests)} tests",
+            ]
+            if report.symbols:
+                parts.extend(
+                    f"{name} · lines {start}–{end}"
+                    for name, start, end in report.symbols[:20]
+                )
+            if report.problems:
+                parts.extend(report.problems[:12])
+            else:
+                parts.append("No findings from the local inspection. No code ran.")
+            post("\n".join(parts))
+        elif edit:
+            if panel.dirty():
+                raise ValueError(
+                    "Review unsaved buffers in the editor before requesting another change."
+                )
+            proposal = plan(project, panel.doc(), q)
+
+            def followup(body):
+                if panel.access != "ask":
+                    post(body)
+                elif panel.current() and panel.project is project:
+                    body = redact(body)
+                    mid = a.engine.memory.add_message(chat, "lia", body)
+                    a._add_bubble("lia", body, time.time(), message_id=mid)
+
+            if not panel.confirm(proposal, report=followup):
+                post(
+                    "Review the proposed changes to "
+                    + ", ".join(c.name for c in proposal.edits)
+                    + ". No files changed yet."
+                )
+        else:
+            post(
+                "Try project summary, review this file, find function NAME, rename OLD to NEW, fix, write docs or run tests."
+            )
+    except (ValueError, KeyError, OSError, RuntimeError) as exc:
+        post("Project action stopped. " + str(exc))
+    return True

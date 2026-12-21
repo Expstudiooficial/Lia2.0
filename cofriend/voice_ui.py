@@ -34,8 +34,37 @@ class VoicePanel:
         self.playing = False
         self.done = asyncio.Event()
         self.status = ft.Text("Microphone off", weight=ft.FontWeight.BOLD, expand=True)
-        self.heard = ft.Text("", selectable=True)
-        self.reply = ft.Text("", selectable=True)
+        self.heard = ft.Text(
+            "", selectable=True, size=14, color=ft.Colors.ON_SURFACE_VARIANT
+        )
+        self.reply = ft.Text("", selectable=True, size=17)
+        self.review = ft.Switch(label="Review before sending", value=False)
+        self.review_token = None
+        self.draft = ft.TextField(
+            label="Check what I heard",
+            multiline=True,
+            min_lines=1,
+            max_lines=4,
+            border_radius=16,
+        )
+        self.correction = ft.Column(
+            [
+                self.draft,
+                ft.Row(
+                    [
+                        ft.FilledButton(
+                            content="Send",
+                            icon=ft.Icons.SEND_ROUNDED,
+                            on_click=self.submit_draft,
+                        ),
+                        ft.TextButton(content="Discard", on_click=self.discard_draft),
+                    ],
+                    wrap=True,
+                ),
+            ],
+            tight=True,
+            visible=False,
+        )
         self.language = ft.Dropdown(
             label="Listen in",
             value="en",
@@ -78,13 +107,27 @@ class VoicePanel:
         self.toggle = ft.FilledButton(
             content="Start listening", icon=ft.Icons.MIC_NONE, on_click=self.switch
         )
+        self.options = ft.Column(
+            [
+                ft.Row([self.device, self.refresh]),
+                ft.ResponsiveRow([self.language, self.voice], run_spacing=12),
+                ft.Row([ft.Text("Speech rate", size=13), self.speed]),
+                ft.Row([self.clean, self.live], wrap=True),
+            ],
+            tight=True,
+            visible=False,
+            spacing=12,
+        )
+        self.settings_button = ft.TextButton(
+            content="Voice settings", icon=ft.Icons.TUNE, on_click=self.toggle_settings
+        )
         self.dialog = ft.AlertDialog(
             modal=True,
             title=ft.Text("LIA Voice"),
             on_dismiss=self.close,
             content=ft.Column(
                 width=460,
-                height=460,
+                height=275,
                 tight=True,
                 scroll=ft.ScrollMode.AUTO,
                 spacing=12,
@@ -97,6 +140,7 @@ class VoicePanel:
                     ),
                     self.level,
                     self.heard,
+                    self.correction,
                     self.reply,
                     ft.Row(
                         [
@@ -107,15 +151,15 @@ class VoicePanel:
                         ],
                         wrap=True,
                     ),
+                    self.review,
                     ft.Text(
-                        "Audio stays on this device. Final transcripts appear in this chat. Headphones help prevent echo.",
+                        "Audio stays on this device. Only sent transcripts appear in chat.",
                         size=12,
+                        color=ft.Colors.ON_SURFACE_VARIANT,
                     ),
                     ft.Divider(height=1),
-                    ft.Row([self.device, self.refresh]),
-                    ft.ResponsiveRow([self.language, self.voice], run_spacing=12),
-                    ft.Row([ft.Text("Speech rate", size=13), self.speed]),
-                    ft.Row([self.clean, self.live], wrap=True),
+                    self.settings_button,
+                    self.options,
                     self.log,
                 ],
             ),
@@ -130,9 +174,50 @@ class VoicePanel:
         self.page.on_app_lifecycle_state_change = self.lifecycle
         self.page.on_disconnect = self.close
 
+    def toggle_settings(self, e):
+        self.options.visible = not self.options.visible
+        self.settings_button.content = (
+            "Hide voice settings" if self.options.visible else "Voice settings"
+        )
+        self.resize()
+        self.page.update()
+
+    def resize(self):
+        height = 275 + (272 if self.options.visible else 0)
+        if self.correction.visible:
+            height += 160
+        if self.heard.visible or self.reply.visible:
+            height += 145
+        if self.log.controls:
+            height += 85
+        self.dialog.content.height = min(height, 670)
+
+    def clear_draft(self):
+        self.review_token = None
+        self.review.disabled = False
+        self.draft.value = ""
+        self.correction.visible = False
+
+    async def discard_draft(self, e):
+        if self.review_token is not None:
+            self.clear_draft()
+            await self.interrupt()
+
+    async def submit_draft(self, e):
+        token = self.review_token
+        if token is None or not self.valid(token):
+            return
+        text = transcript(self.draft.value or "")
+        if not text or text.startswith("/"):
+            self.show("Enter a message. Use chat for commands.")
+            return
+        self.clear_draft()
+        await self.turn(None, token, approved=text)
+
     def show(self, text):
         if not self.closed:
             self.status.value = text
+            self.resize()
             self.page.update()
 
     async def enumerate_mics(self, e=None):
@@ -242,6 +327,7 @@ class VoicePanel:
                 self.page.update()
 
     async def interrupt(self, e=None):
+        self.clear_draft()
         self.model.interrupt()
         if self.partial:
             self.partial = False
@@ -265,6 +351,9 @@ class VoicePanel:
             return
         if self.app.conversation_id != self.model.conversation_id:
             await self.stop()
+            return
+        # While reviewing, discard incoming audio before VAD or transcription.
+        if self.review_token is not None:
             return
         start, segments = self.detector.feed(e.chunk)
         now = time.monotonic()
@@ -332,15 +421,18 @@ class VoicePanel:
             and self.app.conversation_id == self.model.conversation_id
         )
 
-    async def turn(self, samples, t):
-        if not self.valid(t):
+    async def turn(self, samples, t, *, approved=None):
+        if not self.valid(t) or self.review_token is not None:
             return
         try:
-            self.show("Transcribing…")
-            text = transcript(
-                await asyncio.to_thread(transcribe, samples, self.language.value)
-            )
-            if not self.valid(t):
+            if approved is None:
+                self.show("Transcribing…")
+                text = transcript(
+                    await asyncio.to_thread(transcribe, samples, self.language.value)
+                )
+            else:
+                text = approved
+            if not self.valid(t) or self.review_token is not None:
                 return
             if not text or text.lower().strip(" .!?") in (
                 "stop",
@@ -352,6 +444,14 @@ class VoicePanel:
                 self.show("Listening…")
                 return
             self.partial = False
+            if approved is None and self.review.value:
+                self.review_token = t
+                self.draft.value = text
+                self.correction.visible = self.review.disabled = True
+                self.heard.visible = False
+                self.level.value = 0
+                self.show("Review · Input ignored until you send or discard")
+                return
             if self.reply.visible:
                 self.log.controls[0:0] = [
                     ft.Text(self.previous_text, size=13, selectable=True),
@@ -391,7 +491,9 @@ class VoicePanel:
             self.previous_text = self.heard.value
             self.reply.value = result.text[:540]
             self.reply.visible = True
-            self.dialog.content.height = 580
+            if hasattr(self.app, "_maybe_title_conversation"):
+                self.app._maybe_title_conversation(text)
+                self.app._refresh_drawer()
             self.app.speaker = self.voice.value
             for phrase in phrases(result.text):
                 self.show("Preparing voice…")

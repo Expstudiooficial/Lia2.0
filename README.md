@@ -2,14 +2,18 @@
 
 LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, Only Code)**. It uses inspectable Python procedures, a knowledge graph, templates and explicit conversation state. Run it on a CPU with Python’s standard library. It does not need model weights, a GPU or a hosted inference account.
 
-This GPLv3 release contains the engine, a terminal client, 383 starter templates and its seed knowledge. The [Cofriend interface and full template packs](cofriend/) are now public in this repository. They are built separately from the starter wheel.
+This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are now public in this repository. They are built separately from the starter wheel.
 
-[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.26) · [Listen to 11 tracks and view 48 scenes](docs/studio/collection/) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
+[Download LIA with Pulse and Prism](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.27) · [Listen to 11 tracks and view 48 scenes](docs/studio/collection/) · [Hear a five-minute demo](https://github.com/Expstudiooficial/Lia2.0/releases/download/lia-v2.0.0-alpha.12/Pulse-Afterglow.mp4) · [Cofriend apps](#cofriend-app-downloads)
 
 
-## Alpha 26 and Cofriend 1.5
+## Alpha 27 and Cofriend 1.6
 
-The latest Python wheel adds clock and budget calculations, chat corrections, JSON formatting, static Python output tracing, grouped SQL and JavaScript counts. The [evaluation guide](docs/ULTIMATE.md#alpha-26-engine-follow-up) covers examples and known failures. Cofriend 1.5.0 bundles Alpha 25. The Alpha 26 changes are available in the wheel and current source.
+Try “What are we gonna do?” and follow up with “the second one”. LIA can keep track of the offer, respond to casual English and Slovak, and look up word senses, pronunciation, rhymes, cities and localized names offline. Ask “Where is Bratislava?” followed by “and the time zone?”.
+
+The Python wheel has **1,924,506** stored text templates. Cofriend has **3,006,426** after the full packs load. The [guide and data credits](docs/REFERENCE.md) explain the counts, reference licenses, limits and reproducible audit.
+
+Cofriend adds a draggable effort bar and optional voice transcript review. Chat, Image, Music and Voice share regular conversations. Code threads get a separate library, a folder picker and Ask, Accept edits and Auto permissions.
 
 LIA follows corrections, tracks people and objects across a story and checks more math and programming requests. Cofriend lets you review proposed changes before running project tests, adjust reasoning limits and see live voice captions. Pulse now has 34 styles and an editable piano roll. Prism composes layered scenes and exports editable 3D models. See the [guide and evaluation notes](docs/ULTIMATE.md).
 
@@ -71,7 +75,7 @@ and follow up with “Why?” to see the arithmetic.
 Use Python 3.10 or later. Download the wheel from [Releases](https://github.com/Expstudiooficial/Lia2.0/releases) and run these commands from the download folder:
 
 ```console
-python -m pip install lia_pi-2.0.0a26-py3-none-any.whl
+python -m pip install lia_pi-2.0.0a27-py3-none-any.whl
 python -m lia
 ```
 
@@ -166,7 +170,7 @@ To create a WAV without FFmpeg, try `/music lofi piano 15s wav` with NumPy and P
 
 ## Prism image composer
 
-From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a26-py3-none-any.whl[images,music]"`. Cofriend 1.5 includes a layer editor, mixer and piano roll.
+From the downloaded wheel, run `python -m pip install "lia_pi-2.0.0a27-py3-none-any.whl[images,music]"`. Cofriend 1.5 includes a layer editor, mixer and piano roll.
 
 Prism builds PNG illustrations and photo posters locally. Install both creative tools from a source checkout with `python -m pip install -e ".[images,music]"`. In one LIA chat, try the following sequence.
 
@@ -189,7 +193,7 @@ The archive contains NASA/ESA’s Hubble eXtreme Deep Field (2012) and SpaceX’
 For images and music, install the optional dependencies from the downloaded wheel in your terminal.
 
 ```console
-python -m pip install "lia_pi-2.0.0a26-py3-none-any.whl[images,music]"
+python -m pip install "lia_pi-2.0.0a27-py3-none-any.whl[images,music]"
 python -m lia
 ```
 
@@ -227,10 +231,10 @@ Pulse renders all audio and a spectrum animation locally. Files remain in
 
 ## Cofriend app downloads
 
-- [Cofriend 1.5.0 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.5.0-windows) — download and extract the ZIP, then open Cofriend.
-- [Cofriend 1.5.0 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.5.0-android) — download and open the APK.
+- [Cofriend 1.6.0 for Windows](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.6.0-windows) — download and extract the ZIP, then open Cofriend.
+- [Cofriend 1.6.0 for Android](https://github.com/Expstudiooficial/Lia2.0/releases/tag/cofriend-v1.6.0-android) — download and open the APK.
 
-The Windows build is unsigned and the Android build is debug-signed. See [build and launch checks](https://github.com/Expstudiooficial/Lia2.0/actions). Export your chats before upgrading. Android may reject an in-place update when the signing key changes. Both releases include SHA-256 files and use the [full native source snapshot](https://github.com/Expstudiooficial/Lia2.0/tree/cofriend-v1.5.0-windows/cofriend).
+The Windows build is unsigned and the Android build is debug-signed. See [build and launch checks](https://github.com/Expstudiooficial/Lia2.0/actions). Export your chats before upgrading. Android may reject an in-place update when the signing key changes. Both releases include SHA-256 files and use the [full native source snapshot](https://github.com/Expstudiooficial/Lia2.0/tree/cofriend-v1.6.0-windows/cofriend).
 
 
 ## Work with the source

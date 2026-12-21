@@ -69,6 +69,8 @@ class Memory:
             CREATE TABLE IF NOT EXISTS conversations(
                 id TEXT PRIMARY KEY, title TEXT NOT NULL,
                 created_at REAL NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS code_threads(
+                cid TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE);
             CREATE TABLE IF NOT EXISTS chat_labels(
                 cid TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
                 folder TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,
@@ -103,20 +105,47 @@ class Memory:
 
     # -- conversations -------------------------------------------------------
     @_locked
-    def create_conversation(self, title: str = "Conversation") -> str:
+    def create_conversation(self, title: str = "Conversation", *, space="chat") -> str:
+        """Store only the thread kind. A folder grant never belongs in the archive."""
+        if space not in ("chat", "code"):
+            raise ValueError("Invalid conversation space")
         cid = uuid.uuid4().hex[:12]
-        self._db.execute(
-            "INSERT INTO conversations VALUES (?,?,?,0)", (cid, title, time.time())
-        )
-        self._db.commit()
+        with self._db:
+            self._db.execute(
+                "INSERT INTO conversations VALUES (?,?,?,0)", (cid, title, time.time())
+            )
+            if space == "code":
+                self._db.execute("INSERT INTO code_threads VALUES (?)", (cid,))
         return cid
 
     @_locked
-    def list_conversations(self, include_archived: bool = False) -> list[dict]:
-        sql = "SELECT * FROM conversations WHERE NOT EXISTS (SELECT 1 FROM chat_labels l WHERE l.cid=conversations.id AND l.trash=1)"
+    def space(self, cid):
+        row = self._db.execute(
+            "SELECT t.cid FROM conversations c LEFT JOIN code_threads t ON c.id=t.cid WHERE c.id=?",
+            (cid,),
+        ).fetchone()
+        if row is not None:
+            return "code" if row["cid"] else "chat"
+        return None
+
+    @staticmethod
+    def _space_filter(space):
+        if space is None:
+            return ""
+        if space not in ("chat", "code"):
+            raise ValueError("Invalid conversation space")
+        return " AND t.cid IS " + ("NOT NULL" if space == "code" else "NULL")
+
+    @_locked
+    def list_conversations(
+        self, include_archived: bool = False, *, space=None
+    ) -> list[dict]:
+        sql = """SELECT c.*,CASE WHEN t.cid IS NULL THEN 'chat' ELSE 'code' END AS space
+                   FROM conversations c LEFT JOIN code_threads t ON c.id=t.cid
+                  WHERE NOT EXISTS (SELECT 1 FROM chat_labels l WHERE l.cid=c.id AND l.trash=1)"""
         if not include_archived:
-            sql += " AND archived=0"
-        sql += " ORDER BY created_at DESC"
+            sql += " AND c.archived=0"
+        sql += self._space_filter(space) + " ORDER BY c.created_at DESC"
         return [dict(r) for r in self._db.execute(sql)]
 
     @_locked
@@ -162,7 +191,9 @@ class Memory:
                     )
 
     @_locked
-    def chats(self, view="active", query="", folder=None, limit=100, offset=0):
+    def chats(
+        self, view="active", query="", folder=None, limit=100, offset=0, *, space=None
+    ):
         """Seek past the visible page without instantiating the whole conversation archive."""
         if view not in ("active", "archive", "trash", "all"):
             raise ValueError("Invalid chat view")
@@ -180,12 +211,14 @@ class Memory:
             )
             args.extend((query, query))
         sql = (
-            """SELECT c.*,coalesce(l.folder,'') AS folder,coalesce(l.pinned,0) AS pinned,
+            """SELECT c.*,CASE WHEN t.cid IS NULL THEN 'chat' ELSE 'code' END AS space,coalesce(l.folder,'') AS folder,coalesce(l.pinned,0) AS pinned,
                        coalesce(l.trash,0) AS trash,
                        coalesce((SELECT m.created_at FROM messages AS m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1),c.created_at) AS recent
                  FROM conversations AS c LEFT JOIN chat_labels AS l ON c.id=l.cid
+                 LEFT JOIN code_threads t ON t.cid=c.id
                  WHERE """
             + " AND ".join(where)
+            + self._space_filter(space)
             + " ORDER BY pinned DESC,recent DESC,c.id LIMIT ? OFFSET ?"
         )
         return [
@@ -412,6 +445,10 @@ class Memory:
                 "INSERT INTO conversations VALUES (?,?,?,0)", (new, title, time.time())
             )
             self._db.execute(
+                "INSERT INTO code_threads SELECT ? FROM code_threads WHERE cid=?",
+                (new, cid),
+            )
+            self._db.execute(
                 """INSERT INTO messages(conversation_id,role,text,created_at,details)
                 SELECT ?,role,text,created_at,details FROM messages
                 WHERE conversation_id=? AND id<=? ORDER BY id""",
@@ -530,6 +567,10 @@ class Memory:
                         int(bool(c.get("archived"))),
                     ),
                 )
+                if c.get("space", "chat") not in ("chat", "code"):
+                    raise ValueError("Invalid conversation space")
+                if c.get("space") == "code":
+                    self._db.execute("INSERT INTO code_threads VALUES (?)", (cid,))
                 counts["conversations"] += 1
             for record in data.get("labels", []):
                 if valid(record.get("cid")) not in mapping:

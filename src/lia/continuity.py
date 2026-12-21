@@ -270,7 +270,7 @@ else:
 
 def coach(q, s):
     options = re.fullmatch(
-        r"(?:i'm (?:torn|deciding|choosing) between|should i|which should i learn[,]?) (?:learn(?:ing)? )?(\w+) (?:and|or) (?:learn(?:ing)? )?(\w+)",
+        r"(?:i'm (?:torn|deciding|choosing) between|should i|do i|would you|is it better to|which should i learn[,]?) (?:(?:learn(?:ing)?|start with|pick|choose) )?(\w+) (?:and|or|vs) (?:learn(?:ing)? )?(\w+)(?: first| as a beginner)?",
         q,
     )
     if options and options[1] != options[2]:

@@ -79,7 +79,7 @@ jobs:
           wheel=$(basename ./*.whl)
           sha256sum "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Flight.mp4 Studio-projects.zip Harbor.mp4 Harbor.mid > SHA256SUMS.txt
           cat > "$RUNNER_TEMP/lia-notes.md" <<NOTES
-          LIA is a local NTOC/PI starter engine under GPLv3. This release includes the terminal client, 383 starter templates and seed knowledge. Python 3.10+ is supported, with no runtime dependencies.
+          LIA is a local NTOC/PI starter engine under GPLv3. This release includes the terminal client, 383 starter templates, 1,924,123 offline reference entries and seed knowledge. Python 3.10+ is supported, with no runtime dependencies.
 
           Download the wheel and run:
 
@@ -90,7 +90,7 @@ jobs:
 
           Extract Studio-projects.zip and run \`python -m lia.projects lofi.json\` to recreate Harbor. Try /image template character/fox/crown square night seed 7. See the [guide and limitations](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/studio/README.md).
 
-          Alpha 26 adds exact time and resource calculations, clearer corrections, output formats, Python tracing and SQL and JavaScript generators. It includes the Alpha 25 conversation, music and image upgrades. Cofriend 1.5.0 ships separately with Alpha 25. Read the [release guide](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/ULTIMATE.md). Use /why in chat to inspect the last reply. Cofriend app downloads have their own release tracks.
+          Alpha 27 improves English and Slovak conversations and adds offline word senses, sound patterns, place records and translations. See the [reference guide, licenses and data credits](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/REFERENCE.md). Try /why in chat. Cofriend 1.6.0 includes the full template packs and ships separately.
           NOTES
           tag="lia-v$LIA_RELEASE_VERSION"
           gh release create "$tag" "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Flight.mp4 Studio-projects.zip Harbor.mp4 Harbor.mid SHA256SUMS.txt \

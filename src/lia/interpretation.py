@@ -396,7 +396,9 @@ def route(message, context, turn, kb, memory, cid):
     else:
         if len(message) > 6000 or "```" in message:
             return
-        q = clean(message, turn)
+        from .informal import casual, task_text
+
+        q = clean(task_text(message), turn)
         if previous.get("query") and re.fullmatch(
             r"(?:(?:sorry|oops|no|please)[ ,]+)?(?:just |only )(?:the )?(?:cit(?:y|ies) |country )?names?(?: only)?",
             q,
@@ -412,6 +414,7 @@ def route(message, context, turn, kb, memory, cid):
         from .records import flow
         from .group_queries import aggregate_request
         from .sequence_program import sequence_request
+        from .reference_queries import query as reference_query
 
         restart = resume(q, context, turn)
         if isinstance(restart, Answer):
@@ -440,7 +443,9 @@ def route(message, context, turn, kb, memory, cid):
         if helper:
             return helper
         answer = (
-            people(q, context, state, turn, message)
+            casual(message, context, previous, state, turn, memory)
+            or reference_query(message, previous, state, turn)
+            or people(q, context, state, turn, message)
             or scene(q, context, state, turn)
             or aggregate_request(message, turn)
             or flow(message, previous, state, turn)

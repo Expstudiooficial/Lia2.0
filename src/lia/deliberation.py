@@ -82,6 +82,8 @@ class Turn:
         self.records = []
         self.corrections = {}
         self.store = None
+        self.library = None
+        self.references = []
         self.writes = {}
         self.language = "en"
         self.graph_ops = 0

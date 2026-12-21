@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.reasoning:
                 print(f"\n{inspect_response(last)}")
             return 0
-        print(f"LIA {__version__} · {len(engine.templates):,} starter templates · {len(engine.kb):,} facts")
+        print(f"LIA {__version__} · {len(engine.templates):,} local templates · {len(engine.kb):,} facts")
         print("Type a question, /why, /web <query>, or /quit.")
         while True:
             try:

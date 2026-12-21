@@ -1,0 +1,3 @@
+Contains modified data from GeoNames (https://www.geonames.org/), via geonamescache 3.0.2.
+Licensed under Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/.
+Selected populated places and reformatted into indexed English location, coordinate, timezone and population templates. Figures are snapshots.

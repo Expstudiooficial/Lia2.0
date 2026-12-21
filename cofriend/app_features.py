@@ -123,7 +123,7 @@ SETTINGS_SCHEMA = {
     "autosave_drafts": _bool(True, "memory", "Autosave drafts"),
     "confirm_delete": _bool(True, "memory", "Confirm deletions"),
     # opt-in roadmap foundations (default off, consent only)
-    "roast_mode": _bool(False, "opt_in", "Roast mode (playful)"),
+    "roast_mode": _bool(False, "opt_in", "Legacy roast setting (ignored)"),
     "voice_input": _bool(False, "opt_in", "Voice input (opt-in)"),
     "voice_output": _bool(False, "opt_in", "Voice output (opt-in)"),
     "cofriend_mode": _bool(False, "opt_in", "Cofriend mode (opt-in)"),
@@ -300,18 +300,11 @@ def format_settings(settings: dict, section: str | None = None) -> str:
 
 
 def apply_answer_style(text: str, settings: dict) -> str:
-    """Apply answer_style / roast_mode presentation to an answer.
-
-    Roast mode is an opt-in playful style wrapper only: it adds a
-    light, deterministic roast line and never changes facts.
-    """
+    """Keep old settings readable, but never inject an unsolicited joke."""
     clean = validate_settings(settings)
     body = (text or "").strip()
     if not body:
         return body
-    if clean["roast_mode"]:
-        return ("Okay, roast mode on — that question had big "
-                "'I skipped the docs' energy. 😄\n\n" + body)
     if clean["answer_style"] == "playful":
         return "✨ " + body
     return body
@@ -538,7 +531,7 @@ def decode_message_details(details: str) -> tuple[str, str] | None:
         label, text = json.loads(details)
     except (ValueError, TypeError):
         return None
-    if label in ("Reasoning", "Sources") and isinstance(text, str):
+    if label in ("Reasoning", "Sources", "Project") and isinstance(text, str):
         return label, text
     return None
 
@@ -762,7 +755,7 @@ def _snippet(text: str, needle_norm: str, width: int = 90) -> str:
         ("…" if end < len(text) else "")
 
 
-def search_conversations(engine, query: str, limit: int = 20) -> list[dict]:
+def search_conversations(engine, query: str, limit: int = 20, *, space=None) -> list[dict]:
     """Search conversation titles and messages, diacritics-insensitive.
 
     Returns ranked hits: title matches first, then by how many query
@@ -777,7 +770,7 @@ def search_conversations(engine, query: str, limit: int = 20) -> list[dict]:
     if not terms:
         return []
     hits: list[dict] = []
-    for conv in engine.memory.list_conversations(include_archived=True):
+    for conv in engine.memory.list_conversations(include_archived=True, space=space):
         title_norm = normalize(conv["title"])
         title_terms = sum(1 for t in terms if t in title_norm)
         if title_terms:
@@ -803,8 +796,8 @@ def search_conversations(engine, query: str, limit: int = 20) -> list[dict]:
     return hits[:limit]
 
 
-def format_search_results(engine, query: str, limit: int = 20) -> str:
-    hits = search_conversations(engine, query, limit=limit)
+def format_search_results(engine, query: str, limit: int = 20, *, space=None) -> str:
+    hits = search_conversations(engine, query, limit=limit, space=space)
     if not hits:
         return f"No conversation or message matches '{query}'."
     lines = [f"Search '{query}': {len(hits)} hit(s)"]
@@ -857,7 +850,8 @@ def branch_conversation(engine, conversation_id: str,
     if upto_message_id is not None:
         messages = [m for m in messages if m.id <= upto_message_id]
     new_id = engine.memory.create_conversation(
-        title or f"{_title_of(engine, conversation_id)} (branch)")
+        title or f"{_title_of(engine, conversation_id)} (branch)",
+        space=engine.memory.space(conversation_id))
     for msg in messages:
         engine.memory.add_message(new_id, msg.role, msg.text, details=msg.details)
     return new_id
@@ -876,7 +870,8 @@ def _branch_before_last_user(engine, conversation_id: str,
     messages = engine.memory.history(conversation_id, limit=10000)
     before = [m for m in messages if m.id < last.id]
     new_id = engine.memory.create_conversation(
-        f"{title_prefix} {_title_of(engine, conversation_id)}")
+        f"{title_prefix} {_title_of(engine, conversation_id)}",
+        space=engine.memory.space(conversation_id))
     for msg in before:
         engine.memory.add_message(new_id, msg.role, msg.text, details=msg.details)
     return new_id, last

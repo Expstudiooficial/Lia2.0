@@ -46,7 +46,7 @@ from .reactions import ALLOWED_EMOJIS, PinnedMessages, ReactionStore
 from .reasoning import Effort
 from .subagents import SubagentTeam, format_report
 
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.6.0"
 EFFORTS = list(Effort)
 
 
@@ -95,8 +95,8 @@ class LiaApp:
         self.file_picker = ft.FilePicker()
         page.services.append(self.file_picker)
         page.title = "Cofriend"
-        page.theme = ft.Theme(color_scheme_seed="#468F84")
-        page.dark_theme = ft.Theme(color_scheme_seed="#80CABB")
+        page.theme = ft.Theme(color_scheme_seed="#437CD7")
+        page.dark_theme = ft.Theme(color_scheme_seed="#83B8FB")
         page.padding = 0
         page.spacing = 0
         self._input_focused = False
@@ -178,19 +178,23 @@ class LiaApp:
         icon = plan["toolbar_icon_size"]
 
         self.chat_list = ft.ListView(
-            expand=True, spacing=12, auto_scroll=self.settings.get("auto_scroll", True),
+            expand=True, spacing=17, auto_scroll=self.settings.get("auto_scroll", True),
             padding=ft.Padding.all(plan["chat_padding"]))
         self.status = ft.Text("Loading LIA engine…", size=11,
                               no_wrap=True, expand=True,
                               overflow=ft.TextOverflow.ELLIPSIS,
                               color=ft.Colors.ON_SURFACE_VARIANT)
-        self.spinner = ft.ProgressRing(width=12, height=12, visible=True)
-        self.effort_control = ft.Dropdown(
-            value=self.effort.value, width=104, dense=True, border_radius=18,
-            text_size=12, label="Effort",
-            options=[ft.DropdownOption(key=e.value, text=effort_label(e.value))
-                     for e in EFFORTS],
-            on_select=self._on_effort_change)
+        self.spinner = ft.ProgressRing(width=14, height=14, stroke_width=2, visible=True)
+        self.effort_control = ft.Slider(
+            min=0, max=len(EFFORTS)-1, divisions=len(EFFORTS)-1,
+            value=EFFORTS.index(self.effort), expand=True, height=28,
+            active_color="#168AFB", thumb_color="#FFFFFF", year_2023=True,
+            padding=ft.Padding.symmetric(horizontal=12),
+            tooltip="Drag to set reasoning effort",
+            on_change=self._on_effort_change, on_change_end=self._save_effort)
+        self.effort_caption = ft.Text(
+            self.effort.value.replace("_", " ").capitalize(), size=12,
+            weight=ft.FontWeight.W_600, color=ft.Colors.ON_SURFACE)
         self.input_field = ft.TextField(
             hint_text=input_hint(self.settings.get("language_hint", "sk")),
             multiline=True, min_lines=1,
@@ -265,7 +269,7 @@ class LiaApp:
             ]))
 
         self.search_field = ft.TextField(
-            hint_text="Search conversations…",
+            hint_text="Search conversations…", filled=True, border=ft.NoInputBorder(),
             prefix_icon=ft.Icons.SEARCH,
             on_change=lambda e: self._refresh_drawer(e.control.value))
         self.drawer_list = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO)
@@ -330,20 +334,21 @@ class LiaApp:
                 or input_behavior(getattr(self.page, "platform", None))["mobile"]
                 else None)
             self.engine = engine
-            conversations = engine.memory.chats(limit=1)
+            conversations = engine.memory.chats(limit=1, space="chat")
             if conversations:
                 self.conversation_id = conversations[0]["id"]
                 self._load_history()
             else:
                 self.conversation_id = engine.memory.create_conversation(
                     "Conversation")
+            self.shell.sync_thread()
             self._refresh_drawer()
             self.spinner.visible = False
             self.send_button.disabled = False
             self.shell.empty()
             self.library.content = ft.Row(controls=[
                 ft.ProgressRing(width=12, height=12, stroke_width=2),
-                ft.Text("Core ready · indexing library in background", size=11)])
+                ft.Text(f"{len(engine.templates):,} ready · indexing remaining packs", size=11)])
             self.status.value = "Ready"
         except Exception as exc:  # surface errors, never hang silently
             self.spinner.visible = False
@@ -436,7 +441,7 @@ class LiaApp:
                                 leading=ft.Icon(ft.Icons.PUBLIC if label == "Sources" else ft.Icons.PSYCHOLOGY, size=14),
                                 visual_density=ft.VisualDensity.COMPACT,
                                 on_click=lambda e: self._show_reply_details(label, body)))
-        message_body = ft.Text(text, selectable=True, size=15) if is_user else ft.Markdown(
+        message_body = ft.Text(text, selectable=True, size=self.settings.get("font_size",14)+1) if is_user or (details and details[0]=="Project") else ft.Markdown(
             text, selectable=True, auto_follow_links=False,
             on_tap_link=lambda e: self._open_source(e.data),
             extension_set=ft.MarkdownExtensionSet.GITHUB_FLAVORED)
@@ -463,17 +468,14 @@ class LiaApp:
         bubble = ft.Container(
             content=ft.Column(spacing=2 if compact else 4,
                               controls=controls),
-            bgcolor=(palette["user_bg" if is_user else "lia_bg"]
-                     or (ft.Colors.PRIMARY_CONTAINER if is_user
-                         else ft.Colors.TRANSPARENT)),
+            bgcolor=(palette["user_bg"] or ft.Colors.SURFACE_CONTAINER_HIGH)
+                     if is_user else ft.Colors.TRANSPARENT,
             border=(ft.Border.all(2, palette["bubble_border"])
                     if palette["bubble_border"] else None),
-            border_radius=ft.BorderRadius.only(
-                top_left=18, top_right=18, bottom_left=18 if is_user else 4,
-                bottom_right=4 if is_user else 18),
+            border_radius=22,
             padding=ft.Padding.symmetric(
-                horizontal=10 if compact else 14,
-                vertical=6 if compact else 10),
+                horizontal=(12 if compact else 17) if is_user else 4,
+                vertical=5 if compact else 10),
             max_width=self._bubble_width(),
             animate=animate,
             animate_opacity=animate,
@@ -498,14 +500,22 @@ class LiaApp:
     def _snack(self, message: str) -> None:
         self.page.show_dialog(ft.SnackBar(content=ft.Text(message)))
 
-    def _on_effort_change(self, event) -> None:
-        selected = event.control.value
-        if selected:
-            self.effort = Effort(selected)
-            self.settings["effort"] = self.effort.value
+    def _select_effort(self, effort, save=False):
+        self.effort = Effort(effort)
+        self.settings["effort"] = self.effort.value
+        self.effort_caption.value = self.effort.value.replace("_", " ").capitalize()
+        self.effort_control.value = EFFORTS.index(self.effort)
+        self.effort_control.tooltip = f"Effort · {self.effort_caption.value}"
+        if save:
             save_settings(storage_dir() / "settings.json", self.settings)
-            self.status.value = f"Reasoning effort: {self.effort.value}"
-            self.page.update()
+
+    def _on_effort_change(self, event) -> None:
+        self._select_effort(EFFORTS[round(event.control.value)])
+        self.page.update()
+
+    def _save_effort(self, event):
+        self._select_effort(EFFORTS[round(event.control.value)], save=True)
+        self.page.update()
 
     async def _focus_composer(self):
         try:
@@ -516,6 +526,7 @@ class LiaApp:
 
     async def _voice(self,event):
         if self._busy or self.voice_panel or not self._require_engine():return
+        if self.shell.space=="code":return self._snack("Use Voice in a regular conversation.")
         try:
             from .voice_ui import VoicePanel
             self.voice_panel=VoicePanel(self)
@@ -526,6 +537,19 @@ class LiaApp:
     def _on_send(self, event) -> None:
         message = (self.input_field.value or "").strip()
         if self._busy or not message or self._require_engine() is None:
+            return
+        if self.shell.blocked():
+            return
+        if message.lower() == "/new":
+            self.input_field.value = ""
+            return self._new_conversation()
+        if self.shell.space == "code" and message.split(maxsplit=1)[0].casefold() in {
+            "/attach", "/file", "/files", "/summarize", "/outline", "/grep", "/patch",
+            "/savecopy", "/findtext", "/symbols", "/review", "/detach", "/attachments",
+        }:
+            self._snack("In Code, choose a project folder and use the editor for files.")
+            return
+        if self.shell.project_request(message):
             return
         self._busy = True
         message=self.shell.route(message)
@@ -761,7 +785,7 @@ class LiaApp:
                 storage_dir() / "settings.json")
             if handled is not None:
                 reply, self.settings = handled
-                self.effort = Effort(self.settings["effort"])
+                self._select_effort(self.settings["effort"])
                 self._apply_theme()
                 self._refresh_attachments_row()
                 return reply
@@ -822,7 +846,7 @@ class LiaApp:
         if command == "dashboard":
             return format_dashboard(engine)
         if command == "search":
-            return format_search_results(engine, rest) if rest else \
+            return format_search_results(engine, rest, space=self.shell.space) if rest else \
                 "Use /search <text> (diacritics optional), or Ctrl+K."
         if command in {"regen", "regenerate"}:
             return self._message_action("regen")
@@ -886,16 +910,15 @@ class LiaApp:
             self.chat_list.controls.clear()
             return "Chat view cleared (archive kept)."
         if command == "new":
-            self._new_conversation()
+            self._new_conversation(internal=True)
             return "Started a new conversation."
         if command == "effort":
             if rest:
                 try:
-                    self.effort = Effort(rest.lower())
-                    self.effort_control.value = self.effort.value
+                    self._select_effort(rest.lower(), save=True)
                     return f"Reasoning effort set to {self.effort.value}."
                 except ValueError:
-                    return "Use /effort auto|low|medium|high"
+                    return "Use /effort auto|low|medium|high|extra_high|ultra_high"
             return f"Current reasoning effort: {self.effort.value}"
         if command == "memory":
             stored = engine.memory.all_long_term()
@@ -1000,11 +1023,15 @@ class LiaApp:
         self.page.run_task(self._choose_files)
 
     async def _choose_files(self):
+        cid = self.conversation_id
+        if self.shell.space == "code":
+            return await self.shell.pick_project(None)
         try:
             files = await self.file_picker.pick_files(
                 dialog_title="Attach files for LIA",
                 allow_multiple=True)
-            self._on_files_picked(files)
+            if cid == self.conversation_id:
+                self._on_files_picked(files)
         except (RuntimeError, ValueError, OSError):
             self._prefill("/attach ")
             self._snack("Type /attach <path> to attach a file")
@@ -1073,12 +1100,10 @@ class LiaApp:
                 note = "Branched this conversation (original kept)."
         except ValueError as exc:
             return f"Cannot {action}: {exc}."
-        self.conversation_id = result["conversation_id"]
+        self._open_conversation(result["conversation_id"], internal=True)
         if "response" in result:
             self.last_response = result["response"]
             self.last_message = result["question"]
-        self._load_history()
-        self._refresh_drawer()
         self.page.update()
         return note
 
@@ -1151,7 +1176,7 @@ class LiaApp:
 
         def search(event) -> None:
             hits = search_conversations(engine, field.value or "",
-                                        limit=30)
+                                        limit=30, space=self.shell.space)
             if not hits:
                 results.controls = [ft.Text("No matches.")]
             else:
@@ -1194,29 +1219,24 @@ class LiaApp:
                 on_click=lambda e: self.page.pop_dialog())]))
 
     # ---------------------------------------------------------- conversations
-    def _new_conversation(self) -> None:
-        engine = self._require_engine()
-        if engine is None:
-            return
-        self.conversation_id = engine.memory.create_conversation("Conversation")
-        self.last_response = None
-        self.last_message = ""
-        self.chat_list.controls.clear()
-        self.shell.empty()
-        self.shell.view="active"
-        self._refresh_drawer()
-        self.shell.close()
-        self.page.update()
+    def _new_conversation(self, *, internal=False) -> None:
+        if self._require_engine() and (internal or not self._busy):
+            self.shell.activate(self.shell.mode, new=True, internal=internal)
 
-    def _open_conversation(self, conversation_id: str) -> None:
-        if self._busy:return
-        self.conversation_id = conversation_id
+    def _open_conversation(self, conversation_id: str, *, internal=False) -> None:
+        if self.engine and (internal or not self._busy):
+            self.shell.activate(self.shell.mode, cid=conversation_id, internal=internal)
+
+    def _switch_thread(self, cid):
+        self.conversation_id = cid
+        self.attachments.clear()
+        self._refresh_attachments_row()
         self.last_response = None
         self.last_message = ""
+        self._last_bubble_id = None
+        self._last_bubble_text = ""
         self._load_history()
         self._refresh_drawer()
-        self.shell.close()
-        self.page.update()
 
     def _load_history(self) -> None:
         engine = self.engine
@@ -1257,24 +1277,20 @@ class LiaApp:
             return
 
         def delete(event) -> None:
-            engine.memory.delete_conversation(conversation_id)
-            if self.conversation_id == conversation_id:
-                remaining = engine.memory.chats(limit=1)
-                if remaining:
-                    self.conversation_id = remaining[0]["id"]
-                    self._load_history()
-                else:
-                    self.conversation_id = engine.memory.create_conversation(
-                        "Conversation")
-                    self.chat_list.controls.clear()
-            self._refresh_drawer()
             self.page.pop_dialog()
+            if self.shell.blocked():
+                return
+            engine.memory.delete_conversation(conversation_id)
+            self.shell.forget(conversation_id)
+            if self.conversation_id == conversation_id:
+                self.shell.activate(self.shell.mode, restore=True)
+            self._refresh_drawer()
             self._snack("Conversation deleted")
 
         self.page.show_dialog(ft.AlertDialog(
             title=ft.Text("Delete conversation?"),
             content=ft.Text("This permanently deletes its messages from "
-                            "the local archive."),
+                            "the local archive. Any unsaved project buffers and undo points for this thread will close."),
             actions=[ft.TextButton(content="Cancel",
                                    on_click=lambda e: self.page.pop_dialog()),
                      ft.FilledButton(content="Delete", on_click=delete)]))
@@ -1309,8 +1325,7 @@ class LiaApp:
                 self.suggestions_row.controls = \
                     self._suggestion_buttons()
             elif key == "effort":
-                self.effort = Effort(value)
-                self.effort_control.value = value
+                self._select_effort(value)
             self.page.update()
 
         controls: list = []
@@ -1320,7 +1335,7 @@ class LiaApp:
             "subagents": "🤖 Subagents (auto-activation)",
             "files": "📎 Files & project context",
             "memory": "💾 Memory & privacy",
-            "opt_in": "✨ Opt-in (roast/voice/cofriend — off by default)",
+            "opt_in": "Voice and optional features",
             "input": "⌨️ Input",
         }
         for section, keys in settings_sections().items():
@@ -1328,9 +1343,22 @@ class LiaApp:
                 section_titles.get(section, section),
                 weight=ft.FontWeight.BOLD, size=15))
             for key in keys:
+                if key == "roast_mode":  # Read legacy preferences without showing an inert switch.
+                    continue
                 spec = SETTINGS_SCHEMA[key]
                 value = self.settings.get(key, spec["default"])
-                if spec["type"] == "bool":
+                if key == "effort":
+                    name = ft.Text("Reasoning effort · " + self.effort_caption.value)
+                    def change(e):
+                        self._on_effort_change(e)
+                        name.value = "Reasoning effort · " + self.effort_caption.value
+                        self.page.update()
+                    controls.extend([name,ft.Slider(
+                        min=0, max=len(EFFORTS)-1, divisions=len(EFFORTS)-1,
+                        value=EFFORTS.index(self.effort), on_change=change,
+                        on_change_end=self._save_effort, year_2023=True,
+                        active_color="#168AFB", thumb_color="#FFFFFF")])
+                elif spec["type"] == "bool":
                     controls.append(ft.Switch(
                         label=spec["label"], value=bool(value),
                         on_change=lambda e, k=key: apply_setting(
