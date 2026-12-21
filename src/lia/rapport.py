@@ -11,17 +11,17 @@ from .deliberation import Answer
 from .language import normalize
 
 EMOTIONS = {
-    "worry": r"anxious|nervous|worried|scared|terrified|stressed|panicking|uneasy|afraid|dreading|stressing|freaking out|anxiety",
+    "worry": r"butterflies|nerves|anxious|nervous|worried|scared|terrified|stressed|panicking|uneasy|afraid|dreading|stressing|freaking out|anxiety",
     "low": r"sad|upset|down|miserable|disappointed|bummed|heartbroken|discouraged|crying|awful",
     "anger": r"mad|annoyed|angry|irritated|frustrated|furious|fed up|pissed off",
-    "energy": r"exhausted|burned out|burnt out|tired|drained|overworked|worn out|need a break|use a break|need some rest|low on energy|can't focus",
+    "energy": r"wiped out|exhausted|burned out|burnt out|tired|drained|overworked|worn out|need a break|use a break|need some rest|low on energy|can't focus",
     "lonely": r"lonely|alone|isolated|left out|homesick|invisible|no one to talk to",
     "win": r"proud|happy|delighted|excited|thrilled|over the moon|relieved|pumped|ecstatic|feeling great",
     "unsure": r"embarrassed|ashamed|awkward|confused|conflicted|unsure|torn|guilty",
 }
-ACTIONS = r"passed|won|finished|completed|built|created|fixed|solved|launched|published|released|shipped|graduated|learned|managed to|got accepted|made it|got promoted|did it"
+ACTIONS = r"nailed|aced|passed|won|finished|completed|built|created|fixed|solved|launched|published|released|shipped|graduated|learned|managed to|got accepted|made it|got promoted|did it"
 FORMATS = {
-    "presentation": r"presentation|speech|talk in front|public speaking|pitch|audience|presenting",
+    "presentation": r"demo|presentation|speech|talk in front|public speaking|pitch|audience|presenting",
     "exam": r"exam|quiz|test|studying|studies|finals",
     "interview": r"interview|job application",
     "project": r"build|code|project|program|app|repo|deployment|bug|debugging",
@@ -185,6 +185,18 @@ def slovak(q, frame, state, turn):
         plain,
     ):
         return reply("Jasné, mám čas. Čo máš na mysli?", "talk")
+    if re.search(
+        r"\bsom (?:prave |konecne |uspesne )?(?:dokoncil[ai]?|zvladol|zvladla|vyhral[ai]?|spravil[ai]?|vydal[ai]?)\b",
+        plain,
+    ):
+        return reply("Gratulujem! Čo ti pri tom dalo najviac zabrať?", "talk")
+    if re.search(
+        r"\b(?:pokecame|pokecat|porozpravat|porozpravame)\b", plain
+    ) and re.search(r"\b(?:naprogram|kod|program)", plain):
+        return reply(
+            "Poďme niečo naprogramovať. Čo tak malá hra v Pythone? Alebo môžeme najprv len tak pokecať.",
+            "talk",
+        )
     if re.match(
         r"^(?:(?:dnes|zajtra|teraz|uz) )?(?:(?:som|cit[ií]m sa|mam) (?:velmi |trochu |fakt |nejako |dost )?(?:nervozn|smutn|osamel|unaven|vystresovan|nahnevan|vycerpan|strach|stres)|bojim sa)",
         plain,
@@ -286,6 +298,99 @@ def social(raw, prior, state, turn):
         )
     if reply := slovak(q, frame, state, turn):
         return reply
+    if not re.search(LISTEN, q) and len(q) < 280:
+        if re.search(r"\b(?:ask me|give me) (?:one|a single|just one) question\b", q):
+            if re.search(r"\b(?:hobby|hobbies|pastime|activity)\b", q):
+                return say(
+                    "Would you rather make something, move around, or meet people?"
+                )
+            if re.search(r"\b(?:pick|choose|decide|decision)\b", q):
+                return say(
+                    "Which one thing would make the biggest difference to your decision?"
+                )
+        if re.fullmatch(
+            r"(?:(?:hi|hiya|heya|hey|hello)[ ,!.]+)?(?:anything|what(?:'s| is)) on your mind(?: today| lately)?",
+            q,
+        ):
+            return say(
+                "Hi! I'm here for whatever you'd like to talk about. How's today going?"
+            )
+        if re.match(
+            r"^(?:(?:can|could|shall|should) we |want to |wanna |let's |how about )?(?:just )?(?:hang out|keep (?:me|each other) company|chill|have a chat|talk for a while)\b",
+            q,
+        ):
+            return say("Sure, let's hang out. What's been happening today?")
+        if re.search(
+            r"\b(?:call it a day|signing off|heading to bed|going to bed|talk (?:again )?tomorrow|catch you later)\b",
+            q,
+        ):
+            return say(
+                "Let's leave it here for today. Get some rest, and we can pick it up later."
+            )
+        if re.search(
+            r"\b(?:change (?:the )?subject|switch topics?|talk about something else|move on to something else)\b",
+            q,
+        ):
+            frame.clear()
+            return say("Sure. What would you like to talk about instead?")
+        if re.fullmatch(
+            r"(?:(?:that|it) was (?:only |just )?(?:a )?joke|i was (?:only |just )?(?:kidding|joking)|just kidding)(?: by the way| btw)?",
+            q,
+        ):
+            return say("Got it, you were joking. I took that too literally.")
+        if re.search(
+            r"\b(?:do you|does lia|can you) (?:ever )?(?:get|feel|become) (?:bored|tired|lonely)\b",
+            q,
+        ):
+            return say(
+                "I don't get bored or tired. You can ask me as many questions as you like."
+            )
+        if (
+            re.search(r"\b(?:you|you've|your|lia)\b", q)
+            and re.search(
+                r"\b(?:update|upgrade|changed|improved|better|smarter|sharper|progress)\b",
+                q,
+            )
+            and re.search(
+                r"\b(?:sharper|better|smarter|understand|respond|improved|replies|reasoning)\b",
+                q,
+            )
+            and re.search(r"\b(?:how|what|since|lately)\b", q)
+            and not re.search(
+                r"\b(?:my code|my project|my essay|my resume|than me)\b", q
+            )
+        ):
+            return say(
+                "I can follow some corrections and check calculations against earlier messages. I can't measure how much I've improved from one chat. Want to try an example I used to get wrong?"
+            )
+        if re.search(
+            r"\b(?:fancy|let's|time for|shall we|up for|want to|wanna)\b", q
+        ) and re.search(
+            r"\b(?:build(?:ing)? something|some coding|coding together|little project)\b",
+            q,
+        ):
+            return say(
+                "Let's build a tiny game. We could start with a number guessing game in Python. Would you prefer a different language?"
+            )
+        if re.search(
+            r"\b(?:hardware|hard drive|ssd|disk|computer|phone|laptop|battery|pc|console) (?:just )?(?:died|failed|broke|crashed)\b",
+            q,
+        ):
+            return say(
+                "That's frustrating. If you're worried about lost work, avoid writing to the affected drive. Is there a backup or a copy on another device?"
+            )
+        if re.search(
+            r"\b(?:too many|so many|all these|a lot of) (?:ideas|tasks|projects|things)\b",
+            q,
+        ) and re.search(r"\b(?:overwhelm|start|choose|decide|pick|prioriti)", q):
+            return say(
+                "Which one has the closest deadline? If none does, I'd pick a small task you can finish today and leave the rest on a list."
+            )
+        if re.search(
+            r"\b(?:my|our) (?:little |big |younger |older )?(?:brother|sister|friend|son|daughter|partner|dad|mom|mum) (?:just |finally )?(?:got|found|landed|started) (?:a |their |his |her |the )?(?:very )?(?:first |new )?(?:job|internship|apprenticeship)\b",
+            q,
+        ):
+            return say("That's exciting news! What kind of work will they be doing?")
     if (
         not re.search(LISTEN, q)
         and re.fullmatch(

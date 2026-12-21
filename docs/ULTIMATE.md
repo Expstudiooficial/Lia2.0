@@ -8,6 +8,35 @@
 * **Image** — Try `/image lighthouse at sunset square seed 12`. Reopen the project to adjust supported layers. Mesh export is available for supported 3D subjects. Illustrations use procedural builders, so unusual prompts may omit details.
 * **Voice** — Install the optional speech pack on a supported desktop, select a microphone and try live captions. Playback can be interrupted. Kokoro vocal tracks are synthesized and lyrics can be hard to understand. The core text engine works offline without these models.
 
+## Alpha 26 engine follow-up
+
+The Windows and Android **Cofriend 1.5.0** packages are built from commit `d78f5ec` with Alpha 25. The newer **Alpha 26** Python wheel and main source add the following capabilities. Installing the wheel does not replace the engine embedded in an existing app.
+
+* Calculate elapsed times, overnight arrivals, departures, remaining balances and simple daily workloads. Costs with different currencies require an exchange rate. Durations use a local 24-hour clock, with no time zones or daylight saving rules.
+* Revise a profile field within the active chat. “My preferred editor is Vim.” followed by “On second thought, my preferred editor should be Helix.” keeps the first choice until the note is forgotten. Ask “What was my first pick?” A casual note stays in its chat. Explicitly saved facts may be recalled across chats.
+* Format numeric lists as JSON, specify a single word, revise individual operands or supply a missing source unit. Try “Convert 15 into metres.” followed by “cm”.
+* Preview output for simple, straight-line Python over literal values, indexing, slicing, length and print. The tracer walks a restricted syntax tree and never executes the supplied program. The code review also detects list mutation inside conditionals.
+* Request a grouped SQL aggregate or a JavaScript array count. Try “SQL to count rows per team in bills with at least 2 rows”. Templates accept a limited set of identifiers and operations. They do not connect to your database or run your JavaScript. The test suite checks generated examples against SQLite and Node when available.
+
+### What the measurements mean
+
+| Evaluation | Alpha 24 | Alpha 25 | Alpha 26 |
+| --- | ---: | ---: | ---: |
+| Public development grammar, seed 813 | 213/504 | 504/504 | 504/504 |
+| New values from the same grammar, seed 57231 | 212/504 | 504/504 | 504/504 |
+| Challenge, 336 turns including 48 context inputs | 47/288 | 92/288 | 276/288 |
+| Fresh check, 79 turns including 12 context inputs | 4/67 | 21/67 | 52/67 |
+
+The challenge was written after freezing Alpha 25. Its results informed Alpha 26, making it a development set for that version. The last row uses new wording after freezing the Alpha 26 engine. Some problem families recur. These are author-written response marker checks. A match can credit an echoed word and a correct paraphrase can fail. The tests do not independently establish correctness, NCI or parity with commercial models.
+
+The fresh check covered context (12/16 on Alpha 26), everyday conversation (5/9), quantities (14/18), logic (8/8), code (7/9) and exact formats (6/7). Failures included an indirect question about a spare key, an unsupported running maximum generator and a time expressed in an unfamiliar way. To inspect every reply, install a release wheel in a separate Python environment, set `LIA_MIN_THINK=0` and run `python benchmarks/challenge.py out/challenge` and `python benchmarks/field_check.py out/fresh`. The output includes unedited engine replies, the rubric for each prompt and response times.
+
+### Media and responsiveness
+
+* On the original 18 image requests, Alpha 24 returned 14 files and Alpha 25 returned 18. Saved plans satisfied 27/75 and 75/75 requested properties. These tests inspect metadata. Images are still stylized and repeated layouts, oversized props and incorrect backgrounds occur. Run `python benchmarks/scene_contracts.py out/gallery` after the gallery command below.
+* Across 34 styles and eight seeds per style, distinct lead onset patterns within styles rose from 51 to 272 in the second and third arranger revisions. This measures rhythm variety. It says little about timbre or whether someone enjoys a song. Generated vocals can lose syllables and repeated lines, particularly under harmonies.
+* With Python 3.12.14 on Linux, AMD EPYC 9V74, a four-CPU quota and 32 GiB memory limit, cached default time through the first reply went from 3.245 s to 0.342 s after removing the minimum wait. A cold comparison with the wait disabled took 0.362 s and 0.389 s to the first reply. Full indexing of 1,082,303 templates took 177.95 s and 208.80 s respectively, with process peak RSS of 108,032 and 101,812 KiB. These single observations include other system load. Full indexing is still costly. The public starter wheel only includes 383 templates.
+
 ## Starting point
 
 Public Alpha 24 at fe81c54 and private e972374 use the same procedural engine. The public Python wheel has the starter library. Cofriend stages the expanded packs with the public core. The CLI, native interface and LIA Voice call LiaEngine.respond. The full public app is in cofriend, private native sources are under src/lia. The text engine remains standard-library Python. The existing external speech layer uses Kokoro, Whisper and Silero. No new learned dependencies are planned. NTOC.md stays unchanged.

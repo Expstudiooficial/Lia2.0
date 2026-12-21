@@ -246,6 +246,9 @@ def prior_help(q, context, turn, memory, cid):
 def correct(q, previous):
     if not previous.get("request") or previous.get("intent") not in {
         "math",
+        "balance",
+        "schedule",
+        "duration",
         "percent",
         "equation",
         "groups",
@@ -259,7 +262,7 @@ def correct(q, previous):
         return
     old = previous["request"]
     if m := re.fullmatch(
-        r"(?:(?:no|actually|sorry|wait|correction)[, :]+)?(?:i meant |use |make (?:it|that) )?([\w.$€£-]{1,28})(?:,? not | instead of | rather than )([\w.$€£-]{1,28})",
+        r"(?:(?:no|actually|sorry|oops|wait|correction)[, :]+)?(?:i meant |use |make (?:it|that) )?([\w.$€£-]{1,28})(?:,? not | instead of | rather than | in place of )([\w.$€£-]{1,28})",
         q,
     ):
         new, target = m.groups()

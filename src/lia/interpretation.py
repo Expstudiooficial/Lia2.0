@@ -35,6 +35,7 @@ COMMON = {
     "cant": "can't",
     "youre": "you're",
     "whos": "who's",
+    "sry": "sorry",
     "whatsup": "what's up",
     "thats": "that's",
 }
@@ -114,6 +115,12 @@ def clean(text, turn):
     s = re.sub(
         r"(?:[, ]+(?:lia|please|thanks|thank you|if you can)|[.!?])+$", "", s
     ).strip()
+    s = re.sub(r"\b(capitals?|languages?) off ", r"\1 of ", s)
+    s = re.sub(
+        r"^(?:(?:sorry|oops|wait|actually|no)[, ]+)?i meant (?=(?:[-+($€£]?\d|what (?:is|are)|how (?:many|much)))",
+        "",
+        s,
+    )
     return s
 
 
@@ -138,6 +145,14 @@ class Format:
             if self.casing and "```" not in text:
                 text = getattr(text, self.casing)()
             parts.append(text)
+        if self.layout == "json" and len(answers) == 1 and answers[0].intent == "sort":
+            # Numbers in a JSON list retain their numeric type. Never quote a list twice.
+            try:
+                values = json.loads("[" + answers[0].value + "]")
+                if all(type(n) in (float, int) for n in values):
+                    return json.dumps(values, allow_nan=False)
+            except ValueError:
+                pass
         if self.layout == "json":
             return json.dumps(
                 parts[0] if len(parts) == 1 else parts, ensure_ascii=False
@@ -158,6 +173,33 @@ STYLE = re.compile(
 
 def directives(q):
     flags = []
+    # Normalize output instructions only at the edges of a request.
+    if m := re.match(
+        r"^(?:(?:answer|respond|reply) (?:in|with) )?(?:one|a single) (?:word|number|name|value)(?: only)?[.:,!? ]+(.+)$",
+        q,
+    ):
+        flags.append("only")
+        q = m[1]
+    if m := re.fullmatch(
+        r"(.+?)(?:,? and |, |[.?] | )(?:(?:give|send|show|tell)(?: me)? |(?:return|output|reply|respond|answer)(?: with)? )?(?:(?:only|just) (?:the )?(?:digits|number|result|answer|value|name)|(?:digits|numbers|the answer) only)",
+        q,
+    ):
+        flags.append("only")
+        q = m[1]
+    if m := re.fullmatch(r"(.+?) (?:in|as) (?:a |an )?json (?:list|array)", q):
+        flags.append("json")
+        q = m[1]
+    if m := re.fullmatch(
+        r"(.+?)[.!,; ]+(?:separate (?:them|the names|the results) with commas|comma[- ]separated)(?: and nothing else)?",
+        q,
+    ):
+        flags.extend(["only", "csv"])
+        q = m[1]
+    q = re.sub(
+        r"^return (?:the )?(?:numbers |values )?(?=[+\d-].* (?:ascending|descending|decreasing|increasing) order$)",
+        "sort ",
+        q,
+    )
 
     def record(m):
         flags.append(m[0])
@@ -246,10 +288,50 @@ def solve(q, prior, state, turn, kb):
     from .algebra import math_query
     from .measures import measure
     from .fact_queries import query
+    from .word_problems import quantities
 
     q = q.strip(", !?;").rstrip(".")
     if not q:
         return
+    if m := re.fullmatch(
+        r"(?:give|return|show|print|take|extract)(?: me)? (?:only |just )?(?:the )?(first|last) (one|two|three|four|five|six|seven|eight|nine|ten|\d{1,3}) (?:characters?|letters?) (?:of|from) ([^\W\d_]{1,80})",
+        q,
+    ):
+        n = (
+            int(m[2])
+            if m[2].isdigit()
+            else "zero one two three four five six seven eight nine ten".split().index(
+                m[2]
+            )
+        )
+        if n > len(m[3]) or not n:
+            return Answer(
+                f"The word contains {len(m[3])} letters. How many should I take?",
+                "clarify",
+                0.25,
+            )
+        value = m[3][:n] if m[1] == "first" else m[3][-n:]
+        return Answer(
+            value, "letters", 0.99, (f"Selected the {m[1]} {n} letters.",), value
+        )
+    if m := re.fullmatch(
+        r"(?:alphabeti[sz]e|sort alphabetically|put in alphabetical order) (?:the )?(names|words|cities|countries|items)?[ :]*([\w '-]+(?:, (?:and )?[\w '-]+)+)",
+        q,
+    ):
+        words = re.split(r", (?:and )?| and ", m[2])
+        if 2 <= len(words) <= 60 and all(re.fullmatch(r"[\w'-]+", v) for v in words):
+            turn.charge(len(words))
+            result = ", ".join(
+                v.title() if m[1] in ("names", "cities", "countries") else v
+                for v in sorted(words)
+            )
+            return Answer(
+                result,
+                "alphabetize",
+                0.96,
+                (f"Sorted {len(words)} entries by letter.",),
+                result,
+            )
     if q in {
         "why",
         "how did you work that out",
@@ -293,6 +375,7 @@ def solve(q, prior, state, turn, kb):
         or rankings(q, prior, state, turn)
         or ordering(q, prior, state, turn)
         or measure(q, prior, state, turn)
+        or quantities(q, state, turn)
         or math_query(q, prior, state, turn)
         or query(q, prior, state, turn, kb)
     )
@@ -314,6 +397,11 @@ def route(message, context, turn, kb, memory, cid):
         if len(message) > 6000 or "```" in message:
             return
         q = clean(message, turn)
+        if previous.get("query") and re.fullmatch(
+            r"(?:(?:sorry|oops|no|please)[ ,]+)?(?:just |only )(?:the )?(?:cit(?:y|ies) |country )?names?(?: only)?",
+            q,
+        ):
+            q = previous["request"] + ", names only"
         q, style = directives(q)
         if not q:
             return
@@ -322,6 +410,7 @@ def route(message, context, turn, kb, memory, cid):
         from .scene_memory import scene
         from .build_advice import project, programming_advice
         from .records import flow
+        from .group_queries import aggregate_request
         from .sequence_program import sequence_request
 
         restart = resume(q, context, turn)
@@ -343,12 +432,17 @@ def route(message, context, turn, kb, memory, cid):
             q = revision
             turn.event("revise", "Recomputing the revised request")
         # Language supplied a correction or critique. Preserve the active subject for the next turn.
-        helper = prior_help(q, context, turn, memory, cid)
+        from .profile_edits import revise_profile
+
+        helper = revise_profile(message, context, memory) or prior_help(
+            q, context, turn, memory, cid
+        )
         if helper:
             return helper
         answer = (
             people(q, context, state, turn, message)
             or scene(q, context, state, turn)
+            or aggregate_request(message, turn)
             or flow(message, previous, state, turn)
             or sequence_request(message, q, previous, state, turn)
             or solve(q, previous, state, turn, kb)

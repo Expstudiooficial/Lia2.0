@@ -388,6 +388,18 @@ def schedule(names, conditions, turn, qualifier=""):
 def ordering(q, prior, state, turn):
     if len(q) > 4000:
         return
+    if re.search(
+        r"\bwho (?:finished|arrived|came|went|started|goes|comes|was|is) (?:first|last)$",
+        q,
+    ):
+        q = re.sub(
+            r"\b(?:finished|arrived|came|went|started) (?=(?:before|after) )", "", q
+        )
+        q = re.sub(
+            r"\bwho (?:finished|arrived|came|went|started|goes|comes|was|is) (?:first|last)$",
+            "what is the order",
+            q,
+        )
     prefix = re.match(
         r"^(?:(?:put|order|arrange|sequence|schedule|sort|organize|plan|line up)(?: these| the)?(?: tasks| jobs| steps| names| people| items| events| students| following)?(?: in order)?|what (?:is|would be) (?:the |a )?(?:correct |valid |possible )?order(?: of (?:these|the) tasks)?|find (?:a |the )?(?:valid )?order)\b[: ,]*",
         q,

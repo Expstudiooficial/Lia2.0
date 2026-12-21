@@ -117,6 +117,15 @@ def convert_query(q, previous, state, turn):
         if m and m[1] in UNITS and (previous.get("pending") == "unit" or " " in q):
             parts = previous.get("parts") or [(previous["scalar"], previous["unit"])]
             return convert([(F(x), u) for x, u in parts], m[1], turn, state)
+    if previous.get("pending") == "source_unit":
+        if m := re.fullmatch(rf"(?:from |in |i meant )?({UNIT})", q):
+            if m[1] in UNITS:
+                return convert(
+                    [(F(previous["magnitude"]), m[1])],
+                    previous["target_unit"],
+                    turn,
+                    state,
+                )
     target = None
     reverse = re.fullmatch(
         rf"how (?:many|much) ({UNIT}) (?:(?:are|is)(?: there)? )?(?:in|for|equal to|make up|do) (.+)",
@@ -137,6 +146,13 @@ def convert_query(q, previous, state, turn):
         return
     if DIGITS.search(q) or not re.match(r"[+.-]?\d", q):
         return
+    if target and re.fullmatch(NUMBER, q):
+        state.update(pending="source_unit", magnitude=q, target_unit=target)
+        return Answer(
+            f"What unit is {q} in? I need the starting unit to convert it to {target}.",
+            "clarify",
+            0.2,
+        )
     matches = list(VALUE.finditer(q))
     if not matches or len(matches) > 48 or any(m[2] not in UNITS for m in matches):
         return
@@ -253,6 +269,10 @@ def commerce(q, state, turn):
     if not re.search(r"%|\bpercent(?:age)?\b", q):
         return
     q = re.sub(r"\bpercent\b", "%", q)
+    symbols = {"euro": "€", "dollar": "$", "pound": "£"}
+    q = re.sub(
+        rf"\b({NUMBER})[ -](euro|pound|dollar)s?\b", lambda m: symbols[m[2]] + m[1], q
+    )
     price = list(re.finditer(rf"([$€£])\s*({NUMBER})", q))
     fraction = re.fullmatch(
         rf"(?:what (?:percentage|%) (?:of ({NUMBER}) is ({NUMBER})|is ({NUMBER}) of ({NUMBER}))|({NUMBER}) is what (?:percentage|%) of ({NUMBER}))",
@@ -345,7 +365,7 @@ def commerce(q, state, turn):
 
 def groups(q, state, turn):
     group = re.search(
-        r"(\d{1,12}) (\w+) (?:of|with|containing|each holding|each with) (\d{1,12}) ([a-z]+)",
+        r"(\d{1,12}) (\w+),? (?:of|with|containing|each holding|each with) (\d{1,12}) ([a-z]+)",
         q,
     )
     if not group or not re.search(r"how many|in total|altogether|left|remain", q):
@@ -399,7 +419,9 @@ def measure(q, previous, state, turn):
     if len(q) > 1500 or DIGITS.search(q):
         return
     if not any(ch.isdigit() for ch in q) and not (
-        previous.get("parts") or previous.get("unit")
+        previous.get("parts")
+        or previous.get("unit")
+        or previous.get("pending") == "source_unit"
     ):
         return
     return (

@@ -239,6 +239,11 @@ class Notes:
         self.latest.append(key)
 
     def query(self, q):
+        if m := re.fullmatch(
+            rf"(?:which|what) ({FIELDS}) (?:does|did) ({WHO}) (?:like|love|prefer)(?: (?:best|most|the most))?",
+            q,
+        ):
+            q = f"what is {m[2]}'s favorite {m[1]}"
         q = re.sub(
             r"^(?:do you remember|remember|tell me again|remind me(?: of)?) ", "", q
         )
@@ -385,6 +390,17 @@ def same(given, asked):
 
 
 def people(q, context, state, turn, raw):
+    if ambiguous := re.fullmatch(
+        r"([\w'-]+) (?:met|called|texted|visited|emailed|phoned|joined|saw|contacted|helped|spoke to) ([\w'-]+) (?:after|before|during|about|for|on|at|in) (?:their|her|his) ([\w -]+)[.?;]+ (?:whose|who owns) .+",
+        q,
+    ):
+        first, second, thing = ambiguous.groups()
+        if first != second:
+            return Answer(
+                f"It's ambiguous. The wording doesn't tell me if the {thing} belongs to {pretty(first)} or {pretty(second)}.",
+                "clarify",
+                0.28,
+            )
     base = context.get("people", {})
     if len(q) > 850 or (
         not base

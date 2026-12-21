@@ -682,6 +682,12 @@ def scene(q, context, state, turn):
     if len(q) > 1600:
         return
     base = context.get("scene_memory", {})
+    if base:
+        q = re.sub(
+            r"^(?:in )?(?:which|what) (?:room|location|place|building|city) (is|was|are|were) (.+?) in(?: (now|originally|at first))?$",
+            lambda m: "where " + m[1] + " " + m[2] + (" " + m[3] if m[3] else ""),
+            q,
+        )
     if re.search(r"\b(?:\d{1,2}(?::\d\d)? ?[ap]m|\d{1,2}:\d\d|noon|midnight)\b", q):
         return
     if (

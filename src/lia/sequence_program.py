@@ -529,7 +529,7 @@ def sequence_request(raw, q, prior, state, turn):
         q,
     )
     text = re.search(r"\b(?:strings?|text|words?|whitespace)\b", q) and re.search(
-        r"\b(?:strip|trim|lowercase|uppercase|casefold|alphabetically|lengths|empty|case insensitive)\b",
+        r"\b(?:strip|trim|lowercase|uppercase|casefold|alphabetically|lengths|empty|case insensitive|unique|distinct|deduplicate|remove duplicates)\b",
         q,
     )
     fresh = bool(request and (text or numeric))

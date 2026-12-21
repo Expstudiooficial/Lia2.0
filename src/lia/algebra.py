@@ -411,6 +411,48 @@ def math_query(q, previous, state, turn):
     if len(q) > 1800:
         return
     try:
+        q = re.sub(
+            r"^(?:calculate |find |compute )?(?:the )?(average|mean|sum|median|mode|product|range|minimum|maximum)(?: of)? (?:these|the following|the) (?:values|numbers|observations|measurements)(?: for me)?[ :]+",
+            r"\1 of ",
+            q,
+        )
+        if m := re.fullmatch(
+            r"(?:find|solve for|calculate|determine) (?:the )?(?:value of )?([a-z])(?: in| where| if| such that| given)?[: ]+(.+=.+)",
+            q,
+        ):
+            if m[1] in m[2] and not m[2].startswith(("+", "*", "/", "=")):
+                q = m[2]
+        if m := re.fullmatch(
+            rf"(add|subtract|multiply|divide|raise) ({NUMBER}) (to|from|and|by|to the power of) ({NUMBER})",
+            q,
+        ):
+            a, b = m[2], m[4]
+            if m[1] == "subtract" and m[3] == "from":
+                a, b = b, a
+            if (m[1], m[3]) in {
+                ("add", "to"),
+                ("add", "and"),
+                ("subtract", "from"),
+                ("multiply", "by"),
+                ("multiply", "and"),
+                ("divide", "by"),
+                ("raise", "to the power of"),
+            }:
+                q = (
+                    f"({a})"
+                    + {
+                        "add": "+",
+                        "subtract": "-",
+                        "multiply": "*",
+                        "divide": "/",
+                        "raise": "^",
+                    }[m[1]]
+                    + f"({b})"
+                )
+        if m := re.fullmatch(
+            rf"(?:what is |what's )?({NUMBER}) (doubled|tripled|halved)", q
+        ):
+            q = m[1] + {"doubled": "*2", "tripled": "*3", "halved": "/2"}[m[2]]
         result = statistics(q, state, turn)
         if result:
             return result

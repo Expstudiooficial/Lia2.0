@@ -502,6 +502,11 @@ def infer(q, prior, state, turn):
         q,
     ):
         return
+    # Conditional lists of class inclusions are distinct from propositional
+    # antecedents. Split only if each conjunct starts with a quantifier.
+    if re.match(r"^(?:if )?(?:all|every|each|no) ", q) and " then " not in q:
+        q = re.sub(r"^if ", "", q)
+        q = re.sub(r",? and (?=(?:all|each|every|no) )", ". ", q)
     clauses = [
         s.strip()
         for s in re.split(
@@ -512,10 +517,59 @@ def infer(q, prior, state, turn):
     if len(clauses) < 2 or len(clauses) > 121:
         return
     query = clauses.pop()
+    # A witnessed subclass plus a single universal rule only entails
+    # a conclusion for the witnesses. It says nothing about the rest.
+    if len(clauses) == 2:
+        witnesses = re.fullmatch(r"some ([\w-]+) are ([\w-]+)", clauses[0])
+        rule_text = re.fullmatch(
+            r"all ([\w-]+)(?: objects| things)? (?:are )?([\w-]+)", clauses[1]
+        )
+        target = re.fullmatch(
+            r"(?:does every|do all|is every|are all) ([\w-]+) (?:necessarily )?(?:an? )?([\w-]+)",
+            query,
+        )
+        if witnesses and rule_text and target:
+            norm = plural_to_class
+            if (
+                norm(witnesses[1]) == norm(target[1])
+                and norm(witnesses[2]) == norm(rule_text[1])
+                and norm(target[2]) == norm(rule_text[2])
+                and len({norm(witnesses[1]), norm(witnesses[2]), norm(target[2])}) == 3
+            ):
+                turn.charge(3)
+                return Answer(
+                    f"Not necessarily. The first premise covers only some {witnesses[1]}. A second member outside that group could lack the property without contradicting either premise.",
+                    "deduction",
+                    0.95,
+                    (
+                        "A statement about some members does not establish a universal conclusion.",
+                    ),
+                    "Not necessarily",
+                )
+    possible = re.fullmatch(
+        r"(?:can|could) (?:an? |any )([\w-]+) (?:also )?be (?:an? )?([\w-]+)", query
+    )
+    if possible:
+        query = f"is every {possible[1]} a {possible[2]}"
+    if m := re.fullmatch(
+        r"(?:does (?:this|that|it) (?:prove|mean|guarantee)|is (?:that|this|it) (?:proof|evidence) that) (.+)",
+        query,
+    ):
+        query = "does it follow that " + m[1]
     quant = universal(clauses, query)
+    if possible and not quant:
+        return
     if quant:
         model, goal = quant
         mode = "query"
+        if possible:
+            known = closure(model["facts"], model["rules"], turn)
+            if goal not in known and opposite(goal) not in known:
+                return Answer(
+                    "The premises do not rule it out, but they don't establish an example either.",
+                    "uncertain",
+                    0.45,
+                )
         turn.event("instantiate", "Scoped universal predicates to one subject")
     else:
         mode, goal = question(query)

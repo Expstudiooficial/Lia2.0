@@ -256,7 +256,15 @@ def inspect(src, path="<snippet>", turn=None):
                 )
             )
         elif isinstance(n, ast.For) and isinstance(n.iter, ast.Name):
-            for stmt in n.body:
+            # A mutation in a conditional branch affects the enclosing iterator.
+            stack = list(n.body)
+            while stack:
+                stmt = stack.pop()
+                if isinstance(stmt, (ast.If, ast.Try, ast.With)):
+                    stack.extend(stmt.body)
+                    stack.extend(getattr(stmt, "orelse", ()))
+                    stack.extend(getattr(stmt, "finalbody", ()))
+                    continue
                 if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
                     f = stmt.value.func
                     if (
@@ -269,7 +277,7 @@ def inspect(src, path="<snippet>", turn=None):
                             Finding(
                                 stmt.lineno,
                                 "Iteration",
-                                f"`{n.iter.id}` changes during iteration. Visit a copy or collect a new result.",
+                                f"`{n.iter.id}` is modified during iteration. Removing entries may skip the next item as indices shift. Appending can keep the loop running. Visit a copy or collect a new result.",
                             )
                         )
     return sorted(set(found))[:40]
@@ -441,6 +449,22 @@ def review(raw, prior, state, turn):
     turn.event("parse", "Reading the Python syntax tree and name bindings")
     findings = inspect(source, turn=turn)
     state["snippet"] = source
+    if not findings and re.search(
+        r"\b(?:print(?:s|ed)?|outputs?|display(?:s|ed)?|result)\b", q
+    ):
+        from .literal_trace import predict
+
+        output = predict(source, turn)
+        if output is not None:
+            return Answer(
+                f"Expected output\n\n```text\n{output}\n```\n\nI traced the literal values without running the code.",
+                "code_result",
+                0.97,
+                (
+                    "Read literal assignments and resolved the print arguments using bounded indexing and slicing.",
+                ),
+                output,
+            )
     preview = (
         preview_fix(source, findings)
         if findings and not re.search(r"don.t|do not|no code|only explain", q)

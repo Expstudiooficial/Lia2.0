@@ -326,7 +326,7 @@ def profile_note(message, memory, context):
     body = body.replace("favourite", "favorite").replace("colour", "color")
     body = re.sub(r"\b(?:moja|moj|moje) obluben[aye] ", "my favorite ", body)
     body = body.replace("favorite farba", "favorite color").replace("moje meno", "my name")
-    slot = r"my (?:name|hobby|(?:favorite|preferred) [\w -]{1,30})"
+    slot = r"my (?:name|hobby|city|(?:favorite|preferred) [\w -]{1,30})"
     forget = re.fullmatch(rf"(?:forget|zabudni) ({slot})", body)
     ask = re.fullmatch(rf"(?:what is|what's|do you remember|ak[aye] je|co je) ({slot})", body)
     field = ask[1] if ask else None
@@ -338,6 +338,7 @@ def profile_note(message, memory, context):
         field = forget[1]
         existed = memory.forget("definition:" + field)
         local = context.get("notes", {}).pop(field, None)
+        context.get("frames", {}).get("first_notes", {}).pop(field, None)
         if context.get("last_note") == field:
             context["last_note"] = None
         if existed or local:
@@ -375,13 +376,18 @@ def profile_note(message, memory, context):
     value = " ".join(raw.split()[-len(value.split()):])
     explicit = prefix and prefix[1] in {"remember", "zapamataj si"}
     if explicit:
+        context.get("frames", {}).get("first_notes", {}).pop(field, None)
         memory.remember("definition:" + field, value)
         context.get("notes", {}).pop(field, None)
         text = f"Uložené: {value}." if sk else f"Saved for future chats: {value}."
     else:
         notes = context.setdefault("notes", {})
+        if notes.get(field) and notes[field] != value:
+            original = context.setdefault("frames", {}).setdefault("first_notes", {})
+            original.setdefault(field, notes[field])
         notes[field] = value
         if len(notes) > 32:
+            context.get("frames", {}).get("first_notes", {}).pop(next(iter(notes)), None)
             del notes[next(iter(notes))]
         if field == "my name":
             text = f"Teší ma, {value}!" if sk else f"Nice to meet you, {value}!"
