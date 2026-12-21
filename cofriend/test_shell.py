@@ -86,3 +86,33 @@ class ShellTests(unittest.TestCase):
     def test_preview_bounds(self):
         self.assertIsNone(preview(self.a, "[Open PNG](file:///tmp/unrelated.png)"))
         self.assertIsNone(preview(self.a, "[Open PNG](https://example.org/a.png)"))
+
+    def test_code_workspace_diff_and_run(self):
+        from lia.code_ui import match_pair
+
+        self.assertEqual(match_pair("total([2,4])", 5), (5, 12))
+        self.page.run_thread = lambda fn, *args: fn(*args)
+        self.shell.select("Code")
+        self.shell.code_view(True)
+        editor = self.shell.code
+        base = self.root / "project"
+        base.mkdir()
+        (base / "invoice.py").write_text("def total(prices):\n    return sum(prcies)\n")
+        editor.load(base)
+        self.assertEqual(editor.active, "invoice.py")
+        editor.task.value = "fix and add a regression test for total([2,4,8]) == 14"
+        editor.request()
+        self.assertEqual(self.dialog.title.value, "Review changes")
+        self.assertFalse((base / "test_invoice_total.py").exists())
+        self.dialog.actions[-1].on_click(None)
+        self.assertTrue((base / "test_invoice_total.py").exists())
+        editor.prepare()
+        self.assertIn("Python tests", self.dialog.title.value)
+        self.dialog.actions[-1].on_click(None)
+        self.assertIn("exit 0", editor.output.value)
+        self.assertIn("Ran 1 test", editor.output.value)
+        editor.rollback()
+        self.dialog.actions[-1].on_click(None)
+        self.assertFalse((base / "test_invoice_total.py").exists())
+        editor.back_to_chat()
+        self.assertTrue(self.shell.transcript.visible)

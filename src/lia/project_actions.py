@@ -381,7 +381,7 @@ class Runner:
             if action == "Git status":
                 args += ["status", "--short", "--branch"]
             elif action == "Git diff":
-                args += ["diff", "--no-ext-diff", "--no-textconv", "--stat"]
+                args += ["diff", "--no-ext-diff", "--no-textconv", "--stat", "--patch"]
             elif action == "Git checkpoint":
                 args += [
                     "branch",
@@ -433,11 +433,71 @@ class Runner:
         self.pending = Command(secrets.token_hex(18), action, tuple(args), timeout)
         return self.pending
 
+    def terminal(self, line, timeout=60):
+        """Parse a single developer command, with no shell or file redirection."""
+        import shlex
+
+        self.pending = None
+        if type(timeout) is not int or not 1 <= timeout <= 600:
+            raise ValueError("Choose 1 to 600 seconds.")
+        if (
+            len(line) > 1024
+            or any(c in line for c in "\n\r\x00|;&<>")
+            or SENSITIVE.search(line)
+        ):
+            raise ValueError(
+                "Use one short command without secrets or shell operators."
+            )
+        words = shlex.split(line)
+        aliases = {
+            "git status": "Git status",
+            "git diff": "Git diff",
+            "python -m unittest": "Python tests",
+            "pytest": "Pytest",
+            "npm test": "Node tests",
+            "npm run build": "Node build",
+            "cargo check": "Rust check",
+            "cargo test": "Rust tests",
+            "go test ./...": "Go tests",
+            "python -m build": "Python build",
+        }
+        if " ".join(words) in aliases:
+            return self.prepare(aliases[" ".join(words)], timeout)
+        if len(words) < 2 or words[0] not in ("python", "python3", "node"):
+            raise ValueError(
+                "Run a project Python or Node file, or choose a listed test, build or Git action."
+            )
+        entry = words[1]
+        if entry.startswith("-") or not entry.endswith(
+            ".js" if words[0] == "node" else ".py"
+        ):
+            raise ValueError("Choose a local .py or .js entry point.")
+        self.space.read(entry)
+        names = (
+            ["node"]
+            if words[0] == "node"
+            else ["python3", "python"] if os.name != "nt" else ["python", "python3"]
+        )
+        args = [_program(self.space.root, names)]
+        if words[0] != "node":
+            args += ["-B"]
+        args += [str(self.space.path(entry)), *words[2:]]
+        self.pending = Command(
+            secrets.token_hex(18), "Run project file", tuple(args), timeout
+        )
+        return self.pending
+
+    def revoke(self):
+        self.approved.clear()
+        self.pending = None
+        self.space.trusted = False
+        self.space.log("Revoked command permissions")
+
     def trusted(self, cmd):
         return (
             self.space.trusted
             and (cmd.args, cmd.timeout) in self.approved
-            and cmd.action != "Git checkpoint"
+            and cmd.action not in ("Git checkpoint", "Run project file")
         )
 
     def run(self, token, cancel=None, trust=False):
@@ -450,7 +510,7 @@ class Runner:
                 raise ValueError("Approve this command first.")
             if not os.path.samestat(self.space.root.stat(), self.space.identity):
                 raise ValueError("Reopen the project.")
-            if trust and cmd.action != "Git checkpoint":
+            if trust and cmd.action not in ("Git checkpoint", "Run project file"):
                 self.space.trusted = True
                 self.approved.add((cmd.args, cmd.timeout))
             return self.execute(cmd, cancel)

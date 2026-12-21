@@ -29,10 +29,10 @@ MODES = {
     ),
     "Code": (
         I.CODE,
-        "LIA Code",
+        "Cofriend Code",
         "Build something together",
         "Describe the function, paste an error or attach code…",
-        ("Write Python", "Review code", "Open files"),
+        ("Write Python", "Review code", "Open project"),
         (
             "Write a Python function to remove duplicates from a list",
             "/review",
@@ -322,6 +322,8 @@ class Shell:
             expand=True,
             spacing=0,
         )
+        self.code = None
+        self.transcript = self.main.controls[1]
         self.select("Chat", update=False)
         self.resize()
         self.empty()
@@ -338,6 +340,8 @@ class Shell:
         )
 
     def resize(self):
+        if self.code:
+            self.code.resize()
         w = int(getattr(self.page, "width", None) or 1100)
         compact = w < 850
         if getattr(self, "compact", None) != compact:
@@ -382,13 +386,29 @@ class Shell:
 
     def go(self, cmd):
         if cmd == "files":
-            return self.a._show_workbench()
+            return self.code_view(True)
         if cmd == "voice":
             return self.page.run_task(self.a._voice, None)
         self.a._prefill(cmd)
         self.page.run_task(self.a._focus_composer)
 
+    def code_view(self, visible):
+        if visible and not self.code:
+            from .code_ui import CodePanel
+
+            self.code = CodePanel(self.a)
+            self.main.controls.append(self.code.root)
+        if self.code:
+            self.code.root.visible = visible
+            self.transcript.visible = not visible
+            self.code.resize()
+        if visible:
+            self.close()
+        self.page.update()
+
     def select(self, mode, update=True):
+        if self.code and self.code.root.visible:
+            self.code_view(False)
         self.mode = mode
         a = self.a
         dark = (
@@ -434,7 +454,7 @@ class Shell:
             "Chat": (I.SEARCH, "Search", a._show_search),
             "Image": (I.TUNE, "Image Studio", a._studio),
             "Music": (I.PIANO, "Music Studio", a._studio),
-            "Code": (I.FOLDER_OPEN, "Files", a._show_workbench),
+            "Code": (I.FOLDER_OPEN, "Cofriend Code", lambda: self.code_view(True)),
             "Voice": (I.MIC_NONE, "Voice", lambda: self.go("voice")),
         }[mode]
         self.tools.controls = [

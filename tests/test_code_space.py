@@ -221,3 +221,25 @@ class CodeWorkspace(unittest.TestCase):
             self.assertEqual(self.r.run(cmd.token).code, 0)
         self.assertIn("cofriend/checkpoint-", git("branch", "--list"))
         self.assertEqual(git("rev-parse", "HEAD"), before)
+
+    def test_terminal_approval_and_arguments(self):
+        (self.project / "echo.py").write_text("import sys\nprint(sys.argv[1:])\n")
+        p = self.r.terminal('python echo.py "left right"')
+        self.assertFalse(self.r.trusted(p))
+        result = self.r.run(p.token, trust=True)
+        self.assertIn("['left right']", result.output)
+        self.assertFalse(self.r.trusted(p))
+        t = self.r.terminal("python -m unittest")
+        self.r.run(t.token, trust=True)
+        self.assertTrue(self.r.trusted(t))
+        self.r.revoke()
+        self.assertFalse(self.r.trusted(t))
+        for bad in (
+            "python -c nothing",
+            "python ../escape.py",
+            "git checkout",
+            "python echo.py | echo x",
+            "python echo.py password=unknown123",
+        ):
+            with self.assertRaises((ValueError, FileNotFoundError)):
+                self.r.terminal(bad)
