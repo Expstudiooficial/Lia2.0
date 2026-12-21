@@ -45,6 +45,9 @@ def locations(raw, context):
     if not claim:
         return None
     subject, target = (s.strip() for s in claim.groups())
+    from .scene_memory import NONPLACES
+    if NONPLACES.search(target) or re.search(r"\b(?:not|and|or|if|maybe|either|probably|then)\b",q,re.I):
+        return None
     name = place_key(subject)
     if moved and name not in {"it", "them"} and name not in places:
         # Resolve shortened references only when exactly one known item matches.

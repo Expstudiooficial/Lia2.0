@@ -7069,6 +7069,8 @@ class LiaEngine:
         self._context = {
             "last_intent": intent.name,
             "frames": self._context.get("frames", {}),
+            "scene_memory": self._context.get("scene_memory", {}),
+            "people": self._context.get("people", {}),
             "checkpoints": self._context.get("checkpoints", {}),
             "dialogue": dialogue,
             **{k:self._context[k] for k in ("counts","count_subject","count_proof","count_pending","music_undo","music_redo","image_undo","image_redo") if k in self._context},

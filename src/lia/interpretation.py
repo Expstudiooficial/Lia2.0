@@ -318,6 +318,7 @@ def route(message, context, turn, kb, memory, cid):
         if not q:
             return
         turn.select(complexity(q))
+        from .scene_memory import scene
         from .build_advice import project, programming_advice
         from .records import flow
         from .sequence_program import sequence_request
@@ -345,7 +346,8 @@ def route(message, context, turn, kb, memory, cid):
         if helper:
             return helper
         answer = (
-            flow(message, previous, state, turn)
+            scene(q, context, state, turn)
+            or flow(message, previous, state, turn)
             or sequence_request(message, q, previous, state, turn)
             or solve(q, previous, state, turn, kb)
             or programming_advice(q, context, state, turn)
