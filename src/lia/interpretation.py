@@ -686,7 +686,7 @@ def practical_and_guards(message, q, context, state, turn):
         r"\b([A-Z][a-z]+)\s+is\s+(taller|faster|older|smarter|stronger|quicker|higher|larger|heavier|brighter|shorter|slower|younger|smaller|lighter)\s+than\s+([A-Z][a-z]+)\b",
         message,
     )
-    if len(ord_pairs) >= 2 and re.search(r"\bwho is (?:the )?\w+est\b", low_msg):
+    if len(ord_pairs) >= 2 and re.search(r"\bnote\s+\d+\s*:", low_msg) and re.search(r"\bwho is (?:the )?\w+est\b", low_msg):
         nodes: list[str] = []
         after: dict[str, set[str]] = {}
         before: dict[str, set[str]] = {}

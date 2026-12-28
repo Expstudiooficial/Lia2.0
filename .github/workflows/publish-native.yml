@@ -49,9 +49,15 @@ jobs:
           if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" --silent 2>/dev/null; then
             test "$RUN" = "$GITHUB_RUN_ID"
             test "$sha" = "$GITHUB_SHA"
-            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" --silent
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" --silent || true
           fi
-          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+          tag_sha=""
+          for attempt in 1 2 3 4 5; do
+            tag_sha=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null || true)
+            if [ -n "$tag_sha" ]; then break; fi
+            sleep 2
+          done
+          test "$tag_sha" = "$sha"
           if gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null |grep -qx false; then
             echo "::error::Existing public release is immutable. Increment the version first."
             exit 1

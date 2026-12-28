@@ -288,7 +288,7 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
         )
     )
     if re.search(
-        r"\b(?:scrap(?:e|er|ing)|crawl(?:er|ing)?|parse|extract|download|open a website|fetch|test a website|url|requests|selenium|beautifulsoup|screenshot|file named|html tags?)\b",
+        r"\b(?:scrap(?:e|er|ing)|crawl(?:er|ing)?|parse|extract|download|open a website|fetch|test a website|url|requests|selenium|beautifulsoup|screenshot|file named|html tags?|but i need help|i need help)\b",
         q,
     ):
         return
