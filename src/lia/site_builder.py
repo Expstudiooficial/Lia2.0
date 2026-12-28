@@ -7,7 +7,7 @@ from .deliberation import Answer
 from .site_pages import build, COLORS
 from .site_widgets import WIDGETS
 
-SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal|todo app|notes app|music player|weather|profile|checkout|countdown|pricing table|contact form|login form|signup form|app)"
+SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|hru|hra|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal|todo app|notes app|music player|weather|profile|checkout|countdown|pricing table|contact form|login form|signup form|app)"
 ACTIONS = r"(?:code|write|make|build|put together|design|develop|create|generate|give|show|gimme|implement|program|draft|craft|spin up|napis|urob|sprav|vytvor|nakoduj|naprogramuj)"
 SECTIONS = {
     "wordcount": r"(?:word|character) (?:counter|count)",
@@ -353,6 +353,21 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
         r"\b(?:make|create|start|build) (?:me )?(?:an? )?(?:new|different|another)\b", q
     ):
         saved = None
+    wants_game_widget = bool(
+        re.search(r"\b(?:game|hru|hra|fortnite|battle ?royale|arena|shooter|snake)\b", q)
+        and not re.search(r"\b(?:game studio|gaming (?:web)?site|game store|website for|site for)\b", q)
+        and (action or demand)
+    )
+    wants_plain_site = bool(
+        re.search(r"\b(?:website|web site|site|landing page|homepage|portfolio|blog)\b", q)
+        and not re.search(r"\b(?:arena|shooter|fortnite|battle ?royale|snake|game|hru|hra)\b", q)
+    )
+    if saved and not re.match(r"^(?:add|change|swap|remove|delete|drop|without|make it|turn it|put|keep|edit)\b", q):
+        saved_feats = set(saved.get("features", ()))
+        if (saved_feats & {"arena", "snake"}) and wants_plain_site:
+            saved = None
+        elif wants_game_widget and not (saved_feats & set(feature_set(q, ()))):
+            saved = None
     topic = subject(q)
     if (
         topic
@@ -379,7 +394,10 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
         brief["port"] = int(port[1])
     kinds = [k for k, p in KINDS.items() if re.search(r"\b(?:" + p + r")\b", q)]
     kind = kinds[0] if kinds else None
-    if kind and (not saved or web or topic):
+    if wants_game_widget and not re.search(r"\b(?:website|homepage|landing page|site)\b", q):
+        brief["kind"] = "tool"
+        brief["dark"] = True
+    elif kind and (not saved or web or topic):
         brief["kind"] = kind
         if kind in {"music", "games"} and not saved:
             brief["dark"] = True
@@ -410,6 +428,8 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
     ):
         brief["features"] = ["contact", "theme"]
     keys = feature_set(q, brief["features"])
+    if wants_game_widget and not (set(keys) & {"arena", "snake"}):
+        keys.append("snake")
     if brief["kind"] == "tool" and not any(k in WIDGETS for k in keys):
         return Answer(
             "Which tool should replace it? I can add a timer, a calculator or a task list.",
