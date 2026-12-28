@@ -243,8 +243,12 @@ class BlueprintAndSiteTests(unittest.TestCase):
     def test_systems_code_and_blueprints(self):
         for prompt, fence in (
             ("write a prime checker in c", "```c"),
+            ("write a palindrome checker in c", "```c"),
             ("write fibonacci in c++", "```cpp"),
+            ("write a file line counter in c++", "```cpp"),
             ("implement binary search in rust", "```rust"),
+            ("show a struct example in rust", "```rust"),
+            ("write a cli example in rust", "```rust"),
             ("make an http server in go", "```go"),
             ("write binary search in typescript", "```ts"),
         ):

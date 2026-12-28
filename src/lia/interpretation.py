@@ -630,7 +630,7 @@ def practical_and_guards(message, q, context, state, turn):
     # 3c. Casual Slovak greetings / slang (never typo-corrected into 'cave'/'cake'/'branco'/'cesko').
     sk_low = normalize(low_msg).strip(" !?.")
     if re.fullmatch(
-        r"(?:caves|cauko|cauky|cau|ahoj|ahooj|ahojte|nazdar|servus|zdar|hoj|pohoda|v pohode|v poho|kamo pohoda|brasko v poho|brasko|kamo|celkom ujde|ziadny stres|jasnacka|jasne|jasna vec|super|fajn|fajne|parada|pecka|huste|dobre teda|oki|okey|neva|nevadi|dobra praca|dobry vecer|dobru noc|maj sa|uvidime sa|vsetko dobre|co sa deje|ako to ide|nemam naladu)(?:\s+(?:lia|kamo|brasko|bro|ako sa mas|co nove|pohoda|v poho|v pohode|ziadny stres|dakujem|diky))?",
+        r"(?:caves|cauko|cauky|cau|ahoj|ahooj|ahojte|ahj|nazdar|servus|zdar|hoj|pohoda|v pohode|v poho|kamo pohoda|brasko v poho|brasko|kamo|celkom ujde|ziadny stres|jasnacka|jasne|jasna vec|super|fajn|fajne|fajn napad|dobry napad|super napad|parada|pecka|huste|fakt huste|to je huste|nemas zac|nema zac|vdaka|diky|diky moc|dobre teda|oki|okey|neva|nevadi|dobra praca|dobry vecer|dobru noc|maj sa|uvidime sa|vsetko dobre|co sa deje|ako to ide|nemam naladu)(?:\s+(?:lia|kamo|brasko|bro|ako sa mas|co nove|pohoda|v poho|v pohode|ziadny stres|dakujem|diky|moc))?",
         sk_low,
     ):
         return Answer(
@@ -640,8 +640,8 @@ def practical_and_guards(message, q, context, state, turn):
         )
     # 3d. Casual EN micro-phrases, slang reactions & spoken fillers.
     if re.fullmatch(
-        r"(?:idk tbh|idk|tbh|ngl|fr fr|fr|wym(?: by that)?|um yeah.*|wait what was i just saying|alr bet|nah im good|yep|nope|brb|nvm|kk|bet|say less|on my way|be right back|good night|have a good one|see ya|later|peace|just vibing|sounds good|that was wild|no worries|all good|same here|fair enough|makes sense|for real|my bad)[!?. ]*"
-        r"|(?:ngl|tbh|lmk|highkey|lowkey|nm)\s+[a-z0-9 ,'.!?-]{1,48}",
+        r"(?:idk tbh|idk|tbh|ngl|fr fr|fr|wym(?: by that)?|um yeah.*|wait what was i just saying|alr bet|nah im good|yep|nope|brb|gtg|nvm|kk|bet|say less|on my way|be right back|good night|have a good one|see ya|later|peace|just vibing|sounds good|that was wild|no worries|all good|same here|fair enough|makes sense|for real|my bad|ty sm|tysm|np at all|no problem|np|gotcha|okay cool.*|hey lia can we just chat.*)[!?. ]*"
+        r"|(?:ngl|tbh|lmk|highkey|lowkey|nm|brb|gtg|ty|np)\s+[a-z0-9 ,'.!?-]{1,48}",
         low_msg,
     ):
         return Answer(
@@ -649,6 +649,26 @@ def practical_and_guards(message, q, context, state, turn):
             "smalltalk",
             0.9,
         )
+    # 3e. Quick math slang ("quick math 130 times 17 rn").
+    qm = re.fullmatch(
+        r"(?:quick|fast)\s+math(?:s)?\s+(-?\d+(?:\.\d+)?)\s*(times|x|\*|plus|\+|minus|-|divided by|over|/)\s*(-?\d+(?:\.\d+)?)(?:\s+(?:rn|pls|please|bro|quick))?[!?. ]*",
+        low_msg,
+    )
+    if qm:
+        a_val, op_word, b_val = float(qm[1]), qm[2], float(qm[3])
+        if op_word in ("times", "x", "*"):
+            res = a_val * b_val
+        elif op_word in ("plus", "+"):
+            res = a_val + b_val
+        elif op_word in ("minus", "-"):
+            res = a_val - b_val
+        elif b_val != 0:
+            res = a_val / b_val
+        else:
+            res = None
+        if res is not None:
+            fmt = str(int(res)) if res.is_integer() else f"{res:g}"
+            return Answer(f"The answer is {fmt}.", "math", 0.96, ("Quick arithmetic.",), fmt)
 
     # 4. Everyday personal good news & activity invitations (never dictionary-lookup 'lia'/'hello'/'wanna').
     if re.search(r"\bi (?:just )?(?:got a new job|got promoted|passed my exam|graduated|got hired|won the match)\b", low_msg):

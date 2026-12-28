@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import replace
 import io
 import keyword
-import os
 from pathlib import Path
 import re
 import threading

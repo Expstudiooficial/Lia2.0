@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 import difflib
 import io
-import json
 import keyword
 import os
 from pathlib import Path

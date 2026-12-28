@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 import builtins
-import keyword
 import re
 import textwrap
 from dataclasses import dataclass

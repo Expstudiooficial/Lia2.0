@@ -127,6 +127,70 @@ int main(void) {
 }""",
             "Minimal C starter program. Compile with `cc -O2 main.c -o app`.",
         ),
+        "palindrome": (
+            """#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+bool is_palindrome(const char *s) {
+    size_t i = 0, j = strlen(s);
+    while (i < j) {
+        while (i < j && !isalnum((unsigned char)s[i])) i++;
+        while (i < j && !isalnum((unsigned char)s[j - 1])) j--;
+        if (i < j && tolower((unsigned char)s[i]) != tolower((unsigned char)s[j - 1])) return false;
+        if (i < j) { i++; j--; }
+    }
+    return true;
+}
+
+int main(void) {
+    printf("%s\\n", is_palindrome("Racecar") ? "true" : "false");
+    return 0;
+}""",
+            "Case-insensitive palindrome check ignoring punctuation in C.",
+        ),
+        "cli": (
+            """#include <stdio.h>
+
+int main(int argc, char **argv) {
+    const char *name = (argc > 1) ? argv[1] : "world";
+    printf("Hello, %s!\\n", name);
+    return 0;
+}""",
+            "Minimal command-line argument reader in C using `argc` / `argv`.",
+        ),
+        "file": (
+            """#include <stdio.h>
+
+int main(int argc, char **argv) {
+    if (argc < 2) { fprintf(stderr, "Usage: %s <file>\\n", argv[0]); return 1; }
+    FILE *fp = fopen(argv[1], "r");
+    if (!fp) { perror("fopen"); return 1; }
+    char line[512];
+    size_t count = 0;
+    while (fgets(line, sizeof(line), fp)) count++;
+    fclose(fp);
+    printf("%zu lines\\n", count);
+    return 0;
+}""",
+            "Counts lines in a file safely with `fgets` in C.",
+        ),
+        "struct": (
+            """#include <stdio.h>
+
+typedef struct {
+    const char *name;
+    int score;
+} Player;
+
+int main(void) {
+    Player p = {"Alex", 100};
+    printf("%s: %d\\n", p.name, p.score);
+    return 0;
+}""",
+            "Basic `typedef struct` record example in C.",
+        ),
     },
     "cpp": {
         "prime": (
@@ -243,6 +307,72 @@ int main() {
 }""",
             "Minimal C++17 starter. Compile with `g++ -std=c++17 -O2 main.cpp -o app`.",
         ),
+        "palindrome": (
+            """#include <cctype>
+#include <iostream>
+#include <string>
+
+bool is_palindrome(const std::string& s) {
+    size_t i = 0, j = s.size();
+    while (i < j) {
+        while (i < j && !std::isalnum(static_cast<unsigned char>(s[i]))) ++i;
+        while (i < j && !std::isalnum(static_cast<unsigned char>(s[j - 1]))) --j;
+        if (i < j && std::tolower(static_cast<unsigned char>(s[i])) != std::tolower(static_cast<unsigned char>(s[j - 1]))) return false;
+        if (i < j) { ++i; --j; }
+    }
+    return true;
+}
+
+int main() {
+    std::cout << std::boolalpha << is_palindrome("Racecar") << '\\n';
+    return 0;
+}""",
+            "Case-insensitive palindrome check in C++17.",
+        ),
+        "cli": (
+            """#include <iostream>
+#include <string>
+
+int main(int argc, char** argv) {
+    std::string name = (argc > 1) ? argv[1] : "world";
+    std::cout << "Hello, " << name << "!\\n";
+    return 0;
+}""",
+            "Minimal CLI argument example in C++.",
+        ),
+        "file": (
+            """#include <fstream>
+#include <iostream>
+#include <string>
+
+int main(int argc, char** argv) {
+    if (argc < 2) { std::cerr << "Usage: app <file>\\n"; return 1; }
+    std::ifstream in(argv[1]);
+    if (!in) { std::cerr << "Could not open file\\n"; return 1; }
+    std::string line;
+    size_t count = 0;
+    while (std::getline(in, line)) ++count;
+    std::cout << count << " lines\\n";
+    return 0;
+}""",
+            "Counts lines in a text file using `std::ifstream`.",
+        ),
+        "struct": (
+            """#include <iostream>
+#include <string>
+
+struct Player {
+    std::string name;
+    int score = 0;
+};
+
+int main() {
+    Player p{"Alex", 100};
+    std::cout << p.name << ": " << p.score << '\\n';
+    return 0;
+}""",
+            "Modern C++ struct with default member initializer.",
+        ),
     },
     "rust": {
         "prime": (
@@ -333,6 +463,56 @@ fn main() {
     println!("Hello from Rust!");
 }""",
             "Minimal Rust starter. Build and run with `cargo run` or `rustc main.rs`.",
+        ),
+        "palindrome": (
+            """fn is_palindrome(s: &str) -> bool {
+    let cleaned: Vec<char> = s
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect();
+    cleaned.iter().eq(cleaned.iter().rev())
+}
+
+fn main() {
+    println!("{}", is_palindrome("Racecar"));
+}""",
+            "Unicode-aware palindrome check in Rust.",
+        ),
+        "cli": (
+            """use std::env;
+
+fn main() {
+    let name = env::args().nth(1).unwrap_or_else(|| "world".to_string());
+    println!("Hello, {name}!");
+}""",
+            "Reads a positional CLI argument with `std::env::args()`.",
+        ),
+        "file": (
+            """use std::env;
+use std::fs;
+use std::io;
+
+fn main() -> io::Result<()> {
+    let path = env::args().nth(1).expect("Usage: app <file>");
+    let text = fs::read_to_string(path)?;
+    println!("{} lines", text.lines().count());
+    Ok(())
+}""",
+            "Reads a UTF-8 file and prints its line count using `std::fs`.",
+        ),
+        "struct": (
+            """#[derive(Debug)]
+struct Player {
+    name: String,
+    score: u32,
+}
+
+fn main() {
+    let p = Player { name: "Alex".into(), score: 100 };
+    println!("{p:?}");
+}""",
+            "Basic Rust `struct` with `#[derive(Debug)]`.",
         ),
     },
     "golang": {
@@ -480,6 +660,14 @@ def _detect_topic(q: str) -> str:
         return "fizzbuzz"
     if re.search(r"\bfactorial\b", q):
         return "factorial"
+    if re.search(r"\bpalindrome\b", q):
+        return "palindrome"
+    if re.search(r"\b(?:cli|command[- ]line|args?)\b", q):
+        return "cli"
+    if re.search(r"\b(?:read (?:a )?file|count lines|file lines)\b", q):
+        return "file"
+    if re.search(r"\bstruct\b", q):
+        return "struct"
     if re.search(r"\bsort(?:ing)?\b", q):
         return "sort"
     if re.search(r"\b(?:http|server|web server)\b", q):
