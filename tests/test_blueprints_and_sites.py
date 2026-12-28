@@ -398,6 +398,7 @@ class BlueprintAndSiteTests(unittest.TestCase):
             self.assertEqual(res.stdout.strip(), "[5,[5]]")
 
     def test_project_upgrades_with_node_check(self):
+        import ast
         from lia.project_upgrades import plan_upgrade, unsupported_upgrade_hint
 
         class _Doc:
@@ -419,56 +420,109 @@ class BlueprintAndSiteTests(unittest.TestCase):
                     if rel_path not in self.files:
                         self.files.append(rel_path)
 
-        bp = match_blueprint("make me a fortnite clone")
-        self.assertIsNotNone(bp)
-        proj = _FakeProject(dict(bp.files))
+        def _check_js(proj, fname):
+            if shutil.which("node"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    p = Path(tmp) / fname
+                    p.write_text(proj.read(fname).body, encoding="utf-8")
+                    res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+                    self.assertEqual(res.returncode, 0, f"{fname}: {res.stderr}")
 
-        requests = [
-            "can you add in abilities?",
-            "add sound effects",
-            "add pause menu",
-            "add cover walls",
-            "add more bots",
-            "add high score",
-        ]
-        for req in requests:
-            with self.subTest(request=req):
-                up = plan_upgrade(proj, req)
-                self.assertIsNotNone(up, f"Expected upgrade plan for {req!r}")
-                proj.apply_plan(up)
-                if shutil.which("node"):
-                    with tempfile.TemporaryDirectory() as tmp:
-                        p = Path(tmp) / "game.js"
-                        p.write_text(proj.read("game.js").body, encoding="utf-8")
-                        res = subprocess.run(
-                            ["node", "--check", str(p)],
-                            capture_output=True,
-                            text=True,
-                        )
-                        self.assertEqual(res.returncode, 0, f"{req}: {res.stderr}")
-
-        # Verify expected markers exist after all 6 upgrades.
-        js = proj.read("game.js").body
-        html = proj.read("index.html").body
-        self.assertIn("shieldSurgeCd", js)
-        self.assertIn("function playTone(", js)
-        self.assertIn("let paused = false;", js)
-        self.assertIn("const walls =", js)
-        self.assertIn("for (let i = 0; i < 16; i++)", js)
-        self.assertIn("lia_arena_best", js)
+        # 1. Storm Arena 2D: chained multi-feature upgrade + tuning + title + CSS accent
+        arena = _FakeProject(dict(match_blueprint("make me a fortnite clone").files))
+        up = plan_upgrade(
+            arena,
+            "add abilities, weapons, minimap, kill feed, sound, pause, cover walls, set bots to 20, set hp to 200, and add high score",
+        )
+        self.assertIsNotNone(up)
+        arena.apply_plan(up)
+        _check_js(arena, "game.js")
+        up2 = plan_upgrade(arena, "change title to Skyfall Royale")
+        self.assertIsNotNone(up2)
+        arena.apply_plan(up2)
+        up3 = plan_upgrade(arena, "change accent color to #ff4d4f")
+        self.assertIsNotNone(up3)
+        arena.apply_plan(up3)
+        js = arena.read("game.js").body
+        html = arena.read("index.html").body
+        css = arena.read("style.css").body
+        for marker in (
+            "shieldSurgeCd", "WEAPONS =", "mx = W - mw - 12", "killFeed",
+            "function playTone(", "let paused = false;", "const walls =",
+            "for (let i = 0; i < 20; i++)", "hp: 200", "lia_arena_best",
+        ):
+            self.assertIn(marker, js)
         self.assertIn("data-abilities", html)
+        self.assertIn("data-weapon", html)
         self.assertIn("data-best", html)
+        self.assertIn("<title>Skyfall Royale</title>", html)
+        self.assertIn("--accent: #ff4d4f", css)
 
-        # Idempotency: requesting abilities again returns None and gives a helpful hint.
-        self.assertIsNone(plan_upgrade(proj, "can you add in abilities?"))
-        hint = unsupported_upgrade_hint(proj, "can you add in abilities?")
+        # Idempotency + honest hint
+        self.assertIsNone(plan_upgrade(arena, "can you add in abilities?"))
+        hint = unsupported_upgrade_hint(arena, "can you add in abilities?")
         self.assertIsNotNone(hint)
         self.assertIn("Abilities are already installed", hint)
         self.assertNotIn("can't verify", hint.lower())
 
+        # Generic file creation, literal replace, and real Python function append
+        up_file = plan_upgrade(arena, "create file utils.py")
+        self.assertIsNotNone(up_file)
+        arena.apply_plan(up_file)
+        self.assertIn("utils.py", arena.files)
+        ast.parse(arena.read("utils.py").body)
+
+        up_fn = plan_upgrade(arena, "add python function fibonacci", active_file="utils.py")
+        self.assertIsNotNone(up_fn)
+        arena.apply_plan(up_fn)
+        self.assertIn("def fibonacci", arena.read("utils.py").body)
+        ast.parse(arena.read("utils.py").body)
+
+        up_rep = plan_upgrade(arena, "replace Skyfall Royale with Nova Arena")
+        self.assertIsNotNone(up_rep)
+        arena.apply_plan(up_rep)
+        self.assertIn("Nova Arena", arena.read("index.html").body)
+
+        # 2. Neon Snake 2D
+        snake = _FakeProject(dict(match_blueprint("build neon snake").files))
+        up = plan_upgrade(snake, "add pause, sound, high score, wrap around walls, abilities, and obstacles")
+        self.assertIsNotNone(up)
+        snake.apply_plan(up)
+        _check_js(snake, "game.js")
+        for m in ("let paused = false;", "function playTone(", "lia_snake_best", "goldFood", "const obstacles ="):
+            self.assertIn(m, snake.read("game.js").body)
+
+        # 3. Raycaster 3D
+        rc = _FakeProject(dict(match_blueprint("make a 3d raycaster game").files))
+        up = plan_upgrade(rc, "add sprint, sound, pause, more beacons, and crosshair")
+        self.assertIsNotNone(up)
+        rc.apply_plan(up)
+        _check_js(rc, "game.js")
+        for m in ("sprintMult", "function playTone(", "let paused = false;", "COMPASS"):
+            self.assertIn(m, rc.read("game.js").body)
+        self.assertIn("0/6", rc.read("index.html").body)
+
+        # 4. Kanban Board
+        kb = _FakeProject(dict(match_blueprint("make a kanban board").files))
+        up = plan_upgrade(kb, "add localstorage, search filter, clear done, and priority tags")
+        self.assertIsNotNone(up)
+        kb.apply_plan(up)
+        _check_js(kb, "app.js")
+        for m in ("lia_kanban_v1", "data-ksearch", "data-kclear", "PRIORITIES"):
+            self.assertIn(m, kb.read("app.js").body)
+
+        # 5. Local Web App
+        wa = _FakeProject(dict(match_blueprint("create a web app project").files))
+        up = plan_upgrade(wa, "add localstorage, delete button, and export json")
+        self.assertIsNotNone(up)
+        wa.apply_plan(up)
+        _check_js(wa, "app.js")
+        for m in ("lia_webapp_items", "data-remove-card", "data-export-json"):
+            self.assertIn(m, wa.read("app.js").body)
+
         # Unsupported feature request returns a project-aware hint instead of fact-check fallback.
-        self.assertIsNone(plan_upgrade(proj, "add multiplayer voice chat"))
-        mp_hint = unsupported_upgrade_hint(proj, "add multiplayer voice chat")
+        self.assertIsNone(plan_upgrade(arena, "add multiplayer voice chat"))
+        mp_hint = unsupported_upgrade_hint(arena, "add multiplayer voice chat")
         self.assertIsNotNone(mp_hint)
         self.assertIn("game.js", mp_hint)
         self.assertIn("index.html", mp_hint)

@@ -1637,7 +1637,7 @@ def project_request(shell, message):
     )
     persistent_stop = verb in ("stop persistent", "stop self improve", "stop self-improve")
     blueprint = match_blueprint(q)
-    upgrade = plan_upgrade(project, q) if project else None
+    upgrade = plan_upgrade(project, q, active_file=panel.active) if project else None
     upgrade_hint = None if upgrade else (unsupported_upgrade_hint(project, q) if project else None)
     if not (
         edit

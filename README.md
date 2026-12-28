@@ -4,7 +4,15 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.40](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.40) · [Cofriend 1.18.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.41](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.41) · [Cofriend 1.19.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 41 and Cofriend 1.19.0
+
+Alpha 41 / Cofriend 1.19.0 reworks `src/lia/project_upgrades.py` into a **general multi-project, multi-feature chaining engine** (zero placeholders) covering all 5 interactive blueprints plus generic file/text/CSS/function edits:
+
+- **Chain multiple features in one prompt:** e.g. `"add abilities, weapons, minimap, kill feed, sound, pause, cover walls, set bots to 20, set hp to 200, and add high score"` emits one combined diff preview and Task Checklist, all verified with `node --check`.
+- **Generic operations on any open project:** `create file <path>`, `replace <old> with <new>`, rename HTML title/heading, change CSS `--accent`/background color, add dark-mode toggle, and append real Python/JS utility functions (`ast.parse`-verified) into the active file.
+- **All 5 blueprints covered:** `Storm Arena 2D`, `Neon Snake 2D`, `Raycaster 3D`, `Kanban Board`, and `Local Web App` (plus `"upgrade everything"` shortcut).
 
 ## Alpha 40 and Cofriend 1.18.0
 
