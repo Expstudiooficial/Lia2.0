@@ -4,7 +4,11 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.44](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.44) · [Cofriend 1.22.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.45](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.45) · [Cofriend 1.23.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 45 and Cofriend 1.23.0
+
+Alpha 45 / Cofriend 1.23.0 adds playable offline **`Voxel Craft 2D`** (`"make me minecraft"` / `"voxel"` / `"terraria"` / `"block sandbox"` in both single-file HTML and 4-file Cofriend Code blueprint: procedural terrain, jump/gravity/collision, Left-click mine, Right-click/`E` place, hotbar `1–5`, day/night cycle, `localStorage` save, 0 unused CSS selectors, `node --check`-verified) and adds `portal|scheduler|registry|board|suite|hub` to `app_compiler.parse_app_spec`.
 
 ## Alpha 44 and Cofriend 1.22.0
 

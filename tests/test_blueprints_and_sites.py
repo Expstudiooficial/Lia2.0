@@ -653,6 +653,44 @@ class BlueprintAndSiteTests(unittest.TestCase):
                 res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
                 self.assertEqual(res.returncode, 0, res.stderr)
 
+    def test_voxel_minecraft_blueprint_and_site(self):
+        bp = match_blueprint("make me minecraft")
+        self.assertIsNotNone(bp)
+        self.assertEqual(bp.kind, "voxel")
+        files = dict(bp.files)
+        self.assertEqual(list(files), ["index.html", "style.css", "game.js", "README.md"])
+        unused_cls, unused_ids = _unused_classes_and_ids(
+            files["style.css"], files["index.html"], files["game.js"]
+        )
+        self.assertEqual(unused_cls, set())
+        self.assertEqual(unused_ids, set())
+        if shutil.which("node"):
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "game.js"
+                p.write_text(files["game.js"], encoding="utf-8")
+                res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+
+        ans = site_request("make me minecraft", "make me minecraft", {}, {}, Turn(Effort.AUTO), in_code=True)
+        self.assertIsNotNone(ans)
+        self.assertIn("Voxel Craft 2D", ans.text)
+        self.assertIn("<canvas", ans.text)
+
+    def test_activity_spoken_confirmation_after_filler(self):
+        from lia.engine import LiaEngine
+
+        eng = LiaEngine(defer_packs=True)
+        try:
+            cid = eng.memory.create_conversation("voice-confirm")
+            eng.respond("Hello", conversation_id=cid)
+            r2 = eng.respond("I don't know what should we work on.", conversation_id=cid)
+            self.assertIn("guessing game", r2.text.lower())
+            r3 = eng.respond("Well, sure, I wanna try it.", conversation_id=cid)
+            self.assertNotIn("not in my knowledge", r3.text.lower())
+            self.assertTrue("```python" in r3.text or "guess" in r3.text.lower(), r3.text)
+        finally:
+            eng.close()
+
 
 if __name__ == "__main__":
     unittest.main()

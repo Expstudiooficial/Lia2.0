@@ -409,6 +409,11 @@ def activity(q, prior, state, turn):
         return send(options, current, "extra")
     if options and current:
         q = re.sub(
+            r"^(?:(?:well|uh|um|hmm|oh|so|alright|honestly|actually)\s+)+",
+            "",
+            q,
+        )
+        q = re.sub(
             r"^(?:nah|no|nope|actually|maybe) (?=(?:try |do )?something (?:else|different))",
             "",
             q,
@@ -576,6 +581,9 @@ def activity(q, prior, state, turn):
             + r" ?)\s*(?:"
             + YES
             + r")?|"
+            + r"(?:(?:"
+            + YES
+            + r")\s+)?(?:i (?:wanna|want to|would like to|'d like to|will|can|'ll) (?:try|do|play|start)(?: (?:it|that|this|one|the game))?|let'?s (?:try|do|play|start)(?: (?:it|that|this|the game))?|go ahead|for sure|why not|sounds good|count me in)|"
             + PICK
             + r"|vyber(?: ty)?|neviem(?: vyber ty| ty vyber)?|ty vyber|ty rozhodni",
             q,

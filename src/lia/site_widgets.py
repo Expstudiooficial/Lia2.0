@@ -686,6 +686,192 @@ WIDGETS = {
   addCard("Build UI", "doing");
   addCard("Test app", "todo");""",
     ),
+    "voxel": (
+        "Voxel Craft 2D",
+        """<p>Offline 2D HTML5 Canvas voxel/block sandbox prototype (not a 3D Java/Bedrock Minecraft engine). WASD/Arrows move & jump, Left-click mines, Right-click or E places, 1-5 picks block, auto-saves to localStorage.</p>
+      <div class="arena">
+        <div class="hud" aria-live="polite">
+          <span data-block>1:Dirt</span>
+          <span data-inv>Inv 12</span>
+          <span data-day>Day</span>
+          <button type="button" data-save>Save</button>
+          <button type="button" data-restart>New World</button>
+        </div>
+        <canvas width="768" height="432" aria-label="Voxel Craft 2D Sandbox"></canvas>
+        <output class="status" aria-live="polite">Click to mine, Right-click or E to place blocks, 1-5 to switch.</output>
+      </div>""",
+        """const canvas = find("canvas"), ctx = canvas.getContext("2d");
+  const T = 24, COLS = canvas.width / T, ROWS = canvas.height / T;
+  const BLOCKS = [
+    { id: 1, name: "Dirt", color: "#8b5a2b", top: "#a16a38" },
+    { id: 2, name: "Grass", color: "#7c5329", top: "#22c55e" },
+    { id: 3, name: "Stone", color: "#64748b", top: "#94a3b8" },
+    { id: 4, name: "Wood", color: "#92400e", top: "#b45309" },
+    { id: 5, name: "Glow", color: "#eab308", top: "#fde047" }
+  ];
+  const STORE_KEY = "lia_voxel_2d_v1";
+  const blkEl = find("[data-block]"), invEl = find("[data-inv]"), dayEl = find("[data-day]"), out = find(".status");
+  const keys = new Set();
+  let world = [], inv = { 1: 12, 2: 6, 3: 6, 4: 4, 5: 2 }, sel = 1;
+  let player = { x: 100, y: 120, w: 16, h: 30, vx: 0, vy: 0, ground: false };
+  let clock = 0, last = performance.now(), raf = null;
+
+  function genWorld() {
+    world = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    let h = 9;
+    for (let x = 0; x < COLS; x++) {
+      h = Math.max(6, Math.min(12, h + (Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0)));
+      for (let y = h; y < ROWS; y++) {
+        if (y === h) world[y][x] = 2;
+        else if (y < h + 3) world[y][x] = 1;
+        else world[y][x] = (Math.random() < 0.08 && y > h + 4) ? 5 : 3;
+      }
+      if (x > 2 && x < COLS - 3 && Math.random() < 0.14 && world[h - 1][x] === 0) {
+        const th = 3;
+        for (let ty = 1; ty <= th; ty++) if (h - ty >= 0) world[h - ty][x] = 4;
+        for (let lx = -1; lx <= 1; lx++) for (let ly = th; ly <= th + 1; ly++) {
+          if (h - ly >= 0 && x + lx >= 0 && x + lx < COLS && world[h - ly][x + lx] === 0) world[h - ly][x + lx] = 2;
+        }
+      }
+    }
+    player = { x: 6 * T, y: 2 * T, w: 16, h: 30, vx: 0, vy: 0, ground: false };
+    inv = { 1: 12, 2: 6, 3: 6, 4: 4, 5: 2 };
+    syncHud();
+  }
+
+  function loadWorld() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+      if (saved && Array.isArray(saved.world) && saved.world.length === ROWS) {
+        world = saved.world;
+        inv = saved.inv || inv;
+        syncHud();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function saveWorld() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ world, inv }));
+      out.value = "World saved locally to browser storage.";
+    } catch (_) {
+      out.value = "Could not save world (storage unavailable).";
+    }
+  }
+
+  function syncHud() {
+    const b = BLOCKS[sel - 1];
+    blkEl.textContent = sel + ":" + b.name;
+    invEl.textContent = "Inv " + (inv[sel] || 0);
+  }
+
+  function solid(tx, ty) {
+    if (tx < 0 || tx >= COLS || ty >= ROWS) return true;
+    if (ty < 0) return false;
+    return world[ty][tx] > 0;
+  }
+
+  function mineOrPlace(tx, ty, place) {
+    if (tx < 0 || tx >= COLS || ty < 0 || ty >= ROWS) return;
+    if (!place) {
+      const id = world[ty][tx];
+      if (id > 0) {
+        world[ty][tx] = 0;
+        inv[id] = (inv[id] || 0) + 1;
+        out.value = "Mined " + BLOCKS[id - 1].name + ".";
+        syncHud();
+      }
+    } else if (world[ty][tx] === 0 && (inv[sel] || 0) > 0) {
+      world[ty][tx] = sel;
+      inv[sel] -= 1;
+      out.value = "Placed " + BLOCKS[sel - 1].name + ".";
+      syncHud();
+    }
+  }
+
+  function update(dt) {
+    clock += dt;
+    const isDay = Math.sin(clock * 0.08) >= -0.15;
+    dayEl.textContent = isDay ? "Day" : "Night";
+    const move = (keys.has("d") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("a") || keys.has("ArrowLeft") ? 1 : 0);
+    player.vx = move * 145;
+    const nx = Math.max(0, Math.min(canvas.width - player.w, player.x + player.vx * dt));
+    const txL = Math.floor(nx / T), txR = Math.floor((nx + player.w - 1) / T);
+    const tyT = Math.floor(player.y / T), tyB = Math.floor((player.y + player.h - 1) / T);
+    if (!solid(txL, tyT) && !solid(txR, tyT) && !solid(txL, tyB) && !solid(txR, tyB)) player.x = nx;
+
+    if ((keys.has("w") || keys.has("ArrowUp") || keys.has(" ")) && player.ground) {
+      player.vy = -310; player.ground = false;
+    }
+    player.vy = Math.min(520, player.vy + 780 * dt);
+    const ny = player.y + player.vy * dt;
+    const bxL = Math.floor(player.x / T), bxR = Math.floor((player.x + player.w - 1) / T);
+    const byT = Math.floor(ny / T), byB = Math.floor((ny + player.h - 1) / T);
+    if (player.vy >= 0 && (solid(bxL, byB) || solid(bxR, byB))) {
+      player.y = byB * T - player.h; player.vy = 0; player.ground = true;
+    } else if (player.vy < 0 && (solid(bxL, byT) || solid(bxR, byT))) {
+      player.y = (byT + 1) * T; player.vy = 0;
+    } else {
+      player.y = Math.max(0, ny); player.ground = false;
+    }
+  }
+
+  function draw() {
+    const sky = Math.max(0, Math.min(1, Math.sin(clock * 0.08) * 0.5 + 0.5));
+    const r = Math.round(15 + sky * 85), g = Math.round(23 + sky * 145), bl = Math.round(42 + sky * 195);
+    ctx.fillStyle = "rgb(" + r + "," + g + "," + bl + ")";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const id = world[y][x];
+        if (!id) continue;
+        const b = BLOCKS[id - 1];
+        ctx.fillStyle = b.color;
+        ctx.fillRect(x * T, y * T, T, T);
+        ctx.fillStyle = b.top;
+        ctx.fillRect(x * T, y * T, T, 5);
+        ctx.strokeStyle = "rgba(0,0,0,0.16)";
+        ctx.strokeRect(x * T, y * T, T, T);
+      }
+    }
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(player.x, player.y + 8, player.w, player.h - 8);
+    ctx.fillStyle = "#fde68a";
+    ctx.fillRect(player.x + 2, player.y, player.w - 4, 10);
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    last = now; update(dt); draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("mousedown", e => {
+    const rect = canvas.getBoundingClientRect();
+    const tx = Math.floor(((e.clientX - rect.left) * (canvas.width / rect.width)) / T);
+    const ty = Math.floor(((e.clientY - rect.top) * (canvas.height / rect.height)) / T);
+    mineOrPlace(tx, ty, e.button === 2);
+  });
+  window.addEventListener("keydown", e => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+    if (["1", "2", "3", "4", "5"].includes(k)) { sel = Number(k); syncHud(); }
+    if (k === "e") {
+      const tx = Math.floor((player.x + player.w / 2) / T) + 1;
+      const ty = Math.floor((player.y + player.h / 2) / T);
+      mineOrPlace(tx, ty, true);
+    }
+    keys.add(k);
+  });
+  window.addEventListener("keyup", e => { keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); });
+  find("[data-save]").onclick = saveWorld;
+  find("[data-restart]").onclick = () => { genWorld(); out.value = "Generated a new world."; };
+  if (!loadWorld()) genWorld();
+  raf = requestAnimationFrame(loop);""",
+    ),
 }
 
 

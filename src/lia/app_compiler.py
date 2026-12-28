@@ -101,13 +101,13 @@ def parse_app_spec(prompt: str) -> AppSpec | None:
     if not q:
         return None
     if not re.search(
-        r"\b(?:build|create|make|compile|generate|scaffold)\b.*\b(?:app|application|tool|tracker|manager|system|dashboard|log|planner|catalog|inventory|organizer|journal|crm)\b",
+        r"\b(?:build|create|make|compile|generate|scaffold)\b.*\b(?:app|application|tool|tracker|manager|system|dashboard|log|planner|catalog|inventory|organizer|journal|crm|portal|scheduler|registry|board|suite|hub)\b",
         q,
     ):
         return None
 
     # Exclude dedicated canvas game blueprints
-    if re.search(r"\b(?:fortnite|battle ?royale|snake|raycaster|3d game|gta|doom)\b", q):
+    if re.search(r"\b(?:fortnite|battle ?royale|snake|minecraft|voxel|terraria|raycaster|3d game|gta|doom)\b", q):
         return None
 
     caps = {"persistence", "filters", "json_export"}

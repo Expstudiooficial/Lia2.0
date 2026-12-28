@@ -7,7 +7,7 @@ from .deliberation import Answer
 from .site_pages import build, COLORS
 from .site_widgets import WIDGETS
 
-SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|hru|hra|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|3d (?:game|shooter|engine|world|maze)|raycaster|fps game|gta(?: 6)?(?: clone)?|doom(?: clone)?|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal|todo app|notes app|music player|weather|profile|checkout|countdown|pricing table|contact form|login form|signup form|app)"
+SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|hru|hra|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|minecraft(?: clone)?|voxel(?: craft| game| sandbox)?|terraria(?: clone)?|block (?:sandbox|game)|craft game|3d (?:game|shooter|engine|world|maze)|raycaster|fps game|gta(?: 6)?(?: clone)?|doom(?: clone)?|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal|todo app|notes app|music player|weather|profile|checkout|countdown|pricing table|contact form|login form|signup form|app)"
 ACTIONS = r"(?:code|write|make|build|put together|design|develop|create|generate|give|show|gimme|implement|program|draft|craft|spin up|napis|urob|sprav|vytvor|nakoduj|naprogramuj)"
 SECTIONS = {
     "wordcount": r"(?:word|character) (?:counter|count)",
@@ -23,6 +23,7 @@ SECTIONS = {
     "arena": r"fortnite|battle ?royale|arena (?:game|shooter)|2d shooter|shooter game|survival arena",
     "snake": r"snake(?: game)?|neon snake",
     "raycaster": r"3d (?:game|shooter|engine|world|maze)|raycaster|fps game|gta(?: 6)?(?: clone)?|doom(?: clone)?",
+    "voxel": r"minecraft|voxel|terraria|block (?:sandbox|game)|craft game",
     "kanban": r"kanban(?: board)?|task board|scrum board",
     "testimonials": r"testimonials?|reviews?",
     "center": r"center(?:ed)?(?: the layout| layout)?",
@@ -356,17 +357,17 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
     ):
         saved = None
     wants_game_widget = bool(
-        re.search(r"\b(?:game|hru|hra|fortnite|battle ?royale|arena|shooter|snake|raycaster|gta|doom|3d)\b", q)
+        re.search(r"\b(?:game|hru|hra|fortnite|battle ?royale|arena|shooter|snake|minecraft|voxel|terraria|raycaster|gta|doom|3d)\b", q)
         and not re.search(r"\b(?:game studio|gaming (?:web)?site|game store|website for|site for)\b", q)
         and (action or demand)
     )
     wants_plain_site = bool(
         re.search(r"\b(?:website|web site|site|landing page|homepage|portfolio|blog)\b", q)
-        and not re.search(r"\b(?:arena|shooter|fortnite|battle ?royale|snake|raycaster|gta|doom|game|hru|hra)\b", q)
+        and not re.search(r"\b(?:arena|shooter|fortnite|battle ?royale|snake|minecraft|voxel|terraria|raycaster|gta|doom|game|hru|hra)\b", q)
     )
     if saved and not re.match(r"^(?:add|change|swap|remove|delete|drop|without|make it|turn it|put|keep|edit)\b", q):
         saved_feats = set(saved.get("features", ()))
-        if (saved_feats & {"arena", "snake"}) and wants_plain_site:
+        if (saved_feats & {"arena", "snake", "voxel", "raycaster"}) and wants_plain_site:
             saved = None
         elif wants_game_widget and not (saved_feats & set(feature_set(q, ()))):
             saved = None
@@ -430,7 +431,7 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
     ):
         brief["features"] = ["contact", "theme"]
     keys = feature_set(q, brief["features"])
-    if wants_game_widget and not (set(keys) & {"arena", "snake"}):
+    if wants_game_widget and not (set(keys) & {"arena", "snake", "raycaster", "voxel"}):
         keys.append("snake")
     if brief["kind"] == "tool" and not any(k in WIDGETS for k in keys):
         return Answer(
@@ -458,6 +459,10 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
     if "raycaster" in keys:
         notes.append(
             "Playable offline retro 3D HTML5 Canvas Raycaster prototype (pure local JS math — not an AAA Unreal/GTA 3D engine)."
+        )
+    if "voxel" in keys:
+        notes.append(
+            "Playable offline 2D HTML5 Canvas voxel/block sandbox prototype (mine, place, hotbar 1-5, day/night, localStorage save — not a 3D Java/Bedrock Minecraft engine)."
         )
     missing = [name for name, words in UNSUPPORTED.items() if wanted(q, words)]
     if missing:
