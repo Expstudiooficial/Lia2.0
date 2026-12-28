@@ -282,11 +282,215 @@ def parse_app_spec(prompt: str) -> AppSpec | None:
             capabilities=frozenset(caps),
         )
 
-    # Generic fallback for any other explicit "build/create ... tracker/app/log/manager"
-    m_title = re.search(r"\b(?:a|an|my)\s+([a-zA-Z][a-zA-Z0-9 ]{2,28}?(?:tracker|manager|log|planner|catalog|dashboard|tool|app))\b", raw, re.I)
+    # 3. Compositional domain-schema inference for broad unfamiliar app domains
+    domain_schemas = [
+        (
+            r"\b(?:restaurant|cafe|bistro|diner|menu|kitchen|dining)\b",
+            "Restaurant Manager",
+            "MenuItem",
+            "#ea580c",
+            (
+                FieldSpec("dish", "Dish", "text", required=True),
+                FieldSpec("category", "Course", "select", required=True, options=("Starter", "Main", "Dessert", "Drink")),
+                FieldSpec("price", "Price", "currency", required=True),
+                FieldSpec("table_no", "Table #", "number", required=False),
+                FieldSpec("status", "Status", "select", required=True, options=("Available", "Preparing", "Served", "Sold Out")),
+                FieldSpec("note", "Notes", "text", required=False),
+            ),
+        ),
+        (
+            r"\b(?:booking|reservation|hotel|room|appointment|clinic|salon|dentist|doctor|scheduling|scheduler)\b",
+            "Booking Manager",
+            "Booking",
+            "#2563eb",
+            (
+                FieldSpec("guest", "Guest / Client", "text", required=True),
+                FieldSpec("resource", "Room / Service", "text", required=True),
+                FieldSpec("date", "Date", "date", required=True),
+                FieldSpec("guests", "Party Size", "number", required=False),
+                FieldSpec("price", "Fee", "currency", required=False),
+                FieldSpec("status", "Status", "select", required=True, options=("Pending", "Confirmed", "Checked In", "Cancelled")),
+                FieldSpec("note", "Notes", "text", required=False),
+            ),
+        ),
+        (
+            r"\b(?:library|book|books|reading|isbn)\b",
+            "Library Catalog",
+            "Book",
+            "#7c3aed",
+            (
+                FieldSpec("title", "Title", "text", required=True),
+                FieldSpec("author", "Author", "text", required=True),
+                FieldSpec("genre", "Genre", "select", required=True, options=("Fiction", "Non-Fiction", "Sci-Fi", "History", "Tech")),
+                FieldSpec("rating", "Rating (1-5)", "number", required=False),
+                FieldSpec("status", "Status", "select", required=True, options=("Available", "Borrowed", "Reading", "Finished")),
+                FieldSpec("date", "Date", "date", required=False),
+            ),
+        ),
+        (
+            r"\b(?:pet|pets|vet|animal|dog|cat)\b",
+            "Pet Care Tracker",
+            "PetRecord",
+            "#16a34a",
+            (
+                FieldSpec("pet_name", "Pet Name", "text", required=True),
+                FieldSpec("species", "Species", "select", required=True, options=("Dog", "Cat", "Bird", "Rabbit", "Other")),
+                FieldSpec("activity", "Care Event", "text", required=True),
+                FieldSpec("cost", "Cost", "currency", required=False),
+                FieldSpec("date", "Date", "date", required=False),
+                FieldSpec("done", "Completed", "boolean", required=False),
+            ),
+        ),
+        (
+            r"\b(?:podcast|episode|video|youtube|channel|content|stream)\b",
+            "Episode Planner",
+            "Episode",
+            "#db2777",
+            (
+                FieldSpec("title", "Episode Title", "text", required=True),
+                FieldSpec("guest", "Guest / Host", "text", required=False),
+                FieldSpec("season", "Season", "number", required=False),
+                FieldSpec("publish_date", "Publish Date", "date", required=False),
+                FieldSpec("status", "Status", "select", required=True, options=("Idea", "Recording", "Editing", "Published")),
+                FieldSpec("note", "Show Notes", "text", required=False),
+            ),
+        ),
+        (
+            r"\b(?:car|vehicle|fleet|maintenance|repair|mechanic|garage|mileage)\b",
+            "Vehicle Maintenance Log",
+            "ServiceRecord",
+            "#0891b2",
+            (
+                FieldSpec("vehicle", "Vehicle", "text", required=True),
+                FieldSpec("service", "Service / Repair", "text", required=True),
+                FieldSpec("mileage", "Mileage", "number", required=False),
+                FieldSpec("cost", "Cost", "currency", required=False),
+                FieldSpec("date", "Date", "date", required=False),
+                FieldSpec("status", "Status", "select", required=True, options=("Scheduled", "In Shop", "Completed")),
+            ),
+        ),
+        (
+            r"\b(?:music|practice|song|instrument|guitar|piano|lesson|course|student|enrollment)\b",
+            "Practice & Lesson Log",
+            "Session",
+            "#8b5cf6",
+            (
+                FieldSpec("topic", "Song / Topic", "text", required=True),
+                FieldSpec("category", "Category", "select", required=True, options=("Technique", "Repertoire", "Theory", "Ear Training")),
+                FieldSpec("minutes", "Minutes", "number", required=True),
+                FieldSpec("rating", "Focus (1-5)", "number", required=False),
+                FieldSpec("date", "Date", "date", required=False),
+                FieldSpec("note", "Notes", "text", required=False),
+            ),
+        ),
+        (
+            r"\b(?:recipe|recipes|meal|meals|cooking|grocery)\b",
+            "Recipe Organizer",
+            "Recipe",
+            "#d97706",
+            (
+                FieldSpec("title", "Recipe Title", "text", required=True),
+                FieldSpec("category", "Meal Type", "select", required=True, options=("Breakfast", "Lunch", "Dinner", "Dessert", "Snack")),
+                FieldSpec("minutes", "Prep Minutes", "number", required=False),
+                FieldSpec("rating", "Rating (1-5)", "number", required=False),
+                FieldSpec("note", "Ingredients / Steps", "text", required=False),
+            ),
+        ),
+        (
+            r"\b(?:movie|film|series|watchlist|show|anime|game backlog)\b",
+            "Watchlist Tracker",
+            "MediaItem",
+            "#4f46e5",
+            (
+                FieldSpec("title", "Title", "text", required=True),
+                FieldSpec("genre", "Genre", "select", required=True, options=("Action", "Drama", "Comedy", "Sci-Fi", "Documentary")),
+                FieldSpec("rating", "Rating (1-10)", "number", required=False),
+                FieldSpec("status", "Status", "select", required=True, options=("Plan to Watch", "Watching", "Completed")),
+                FieldSpec("date", "Date", "date", required=False),
+            ),
+        ),
+        (
+            r"\b(?:invoice|billing|freelance|client|crm|contact|lead|sales)\b",
+            "Invoice & Client Manager",
+            "Invoice",
+            "#059669",
+            (
+                FieldSpec("client", "Client", "text", required=True),
+                FieldSpec("title", "Description", "text", required=True),
+                FieldSpec("amount", "Amount", "currency", required=True),
+                FieldSpec("due_date", "Due Date", "date", required=False),
+                FieldSpec("status", "Status", "select", required=True, options=("Draft", "Sent", "Paid", "Overdue")),
+            ),
+        ),
+        (
+            r"\b(?:garden|plant|plants|seed|crop|harvest|farm)\b",
+            "Garden Log",
+            "Planting",
+            "#15803d",
+            (
+                FieldSpec("plant", "Plant", "text", required=True),
+                FieldSpec("zone", "Bed / Zone", "text", required=False),
+                FieldSpec("quantity", "Quantity", "number", required=False),
+                FieldSpec("date", "Planted Date", "date", required=False),
+                FieldSpec("status", "Stage", "select", required=True, options=("Seed", "Sprout", "Growing", "Harvested")),
+            ),
+        ),
+        (
+            r"\b(?:event|ticket|tickets|concert|conference|festival|workshop|venue)\b",
+            "Event & Ticket Manager",
+            "Event",
+            "#e11d48",
+            (
+                FieldSpec("title", "Event", "text", required=True),
+                FieldSpec("venue", "Venue", "text", required=False),
+                FieldSpec("date", "Date", "date", required=True),
+                FieldSpec("price", "Ticket Price", "currency", required=False),
+                FieldSpec("quantity", "Seats", "number", required=False),
+                FieldSpec("status", "Status", "select", required=True, options=("Draft", "On Sale", "Sold Out", "Finished")),
+            ),
+        ),
+        (
+            r"\b(?:wine|cellar|coffee|tea|collection|antique|coin)\b",
+            "Collection Catalog",
+            "Entry",
+            "#9333ea",
+            (
+                FieldSpec("name", "Name", "text", required=True),
+                FieldSpec("origin", "Origin / Producer", "text", required=False),
+                FieldSpec("quantity", "Quantity", "number", required=False),
+                FieldSpec("price", "Value", "currency", required=False),
+                FieldSpec("rating", "Rating (1-5)", "number", required=False),
+                FieldSpec("date", "Acquired", "date", required=False),
+            ),
+        ),
+    ]
+    for pat, d_title, d_entity, d_accent, d_fields in domain_schemas:
+        if re.search(pat, q):
+            return AppSpec(
+                title=d_title,
+                description=f"Offline {d_title} compiled from the general AppSpec IR with domain-inferred fields.",
+                accent=d_accent,
+                entities=(EntitySpec(d_entity, _plural(d_entity), d_fields),),
+                capabilities=frozenset(caps),
+            )
+
+    # Generic fallback for any other explicit "build/create ... tracker/app/application/system/log/manager"
+    m_title = re.search(
+        r"\b(?:a|an|my)\s+([a-zA-Z][a-zA-Z0-9 ]{2,32}?(?:tracker|manager|log|planner|catalog|dashboard|tool|application|app|system|scheduler|portal|registry|organizer|suite|hub))\b",
+        raw,
+        re.I,
+    )
     if m_title:
         title = m_title.group(1).strip().title()
-        base = re.sub(r"\s*(?:Tracker|Manager|Log|Planner|Catalog|Dashboard|Tool|App)\s*$", "", title, flags=re.I).strip() or "Record"
+        base = (
+            re.sub(
+                r"\s*(?:Tracker|Manager|Log|Planner|Catalog|Dashboard|Tool|Application|App|System|Scheduler|Portal|Registry|Organizer|Suite|Hub)\s*$",
+                "",
+                title,
+                flags=re.I,
+            ).strip()
+            or "Record"
+        )
         ename = _pascal(base)
         return AppSpec(
             title=title,

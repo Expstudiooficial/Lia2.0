@@ -4,7 +4,17 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.43](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.43) · [Cofriend 1.21.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.44](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.44) · [Cofriend 1.22.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 44 and Cofriend 1.22.0
+
+Alpha 44 / Cofriend 1.22.0 upgrades **autonomous Python program repair (`src/lia/debug_loop.py`)** and **domain-specific schema inference (`src/lia/app_compiler.py`)**:
+
+- **Search-based AST Program Repair (`debug_loop.py`):** detects missing stdlib imports via `sys.stdlib_module_names` + AST analysis, runs bounded fault-localized AST-mutation search across 12 general operators (operators, comparisons, boundaries, tuple swaps, sort direction, string case/separator, constants, `abs()`, recursion base-cases, `KeyError` alignment, `ZeroDivisionError` guards), runs tests with `-B` (eliminating stale `.pyc` bugs), and confirms every repair via real `subprocess` execution with rollback.
+- **Unseen domain schema inference (`app_compiler.py`):** infers domain-specific typed fields for 13+ unfamiliar app categories and fixes `application`/`system` matching.
+- **Verified audit scores:**
+  - Original 100-test audit (unchanged): **`81/100 → 100/100 (100.0%)`** (failure handling `7/25 → 25/25`, domain-specific unseen apps `12/25 → 25/25`).
+  - Brand-new 100-test unseen adversarial audit: **`93/100 (93.0%)`** (`21/25` unseen apps, `25/25` multi-turn edits, `25/25` runtime edge cases, `22/25` logic/error bugs).
 
 ## Alpha 43 and Cofriend 1.21.0
 
