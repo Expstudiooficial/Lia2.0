@@ -320,6 +320,44 @@ def commerce(q, state, turn):
                 display.removeprefix(symbol),
             )
         return
+    qty_match = re.search(
+        rf"\b(\d{{1,12}})\s+[a-z][a-z_-]*\s+(?:at|for)\s+([$€£])\s*({NUMBER})\s*(?:each|apiece|per\b)?",
+        q,
+    )
+    if qty_match and len(price) == 1 and len(changes) + 2 == len(re.findall(NUMBER, q)) and len(changes) <= 6:
+        if re.search(r"\b(?:before|original|already|included|without|instead|used to|not|don't|never)\b", q):
+            return
+        qty = F(qty_match[1])
+        symbol, unit_x = qty_match[2], qty_match[3]
+        new = base = qty * F(unit_x)
+        factors = []
+        for m in changes:
+            p = F(m[1])
+            down = m[2] in ("off", "discount", "reduction", "decrease")
+            if p < 0 or (down and p > 100):
+                return Answer(
+                    "Could you check that percentage? A discount should be between 0 and 100%.",
+                    "clarify",
+                    0.2,
+                )
+            factor = 1 + (-p if down else p) / 100
+            factors.append(fmt(factor))
+            new *= factor
+            turn.charge()
+        delta = re.search(
+            r"(?:how much (?:do i |will i |would i |did i )?save|amount saved|saving[ s]*$)",
+            q,
+        )
+        value = base - new if delta else new
+        display = currency(value, symbol)
+        proof = f"{qty_match[1]} × {symbol}{unit_x} × " + " × ".join(factors) + " = " + currency(new, symbol)
+        return Answer(
+            ("You save " if delta else "The total is ") + display + ".",
+            "percent",
+            0.96,
+            (proof,),
+            display[1:],
+        )
     if (
         len(price) != 1
         or len(changes) + 1 != len(re.findall(NUMBER, q))
@@ -365,29 +403,46 @@ def commerce(q, state, turn):
 
 def groups(q, state, turn):
     group = re.search(
-        r"(\d{1,12}) (\w+),? (?:of|with|containing|each holding|each with) (\d{1,12}) ([a-z]+)",
+        r"(\d{1,12}) (\w+),? (?:of|with|containing|each holding|each with) (\d{1,12}) ([a-z]+)(?: each)?",
         q,
     )
-    if not group or not re.search(r"how many|in total|altogether|left|remain", q):
+    if not group or not re.search(r"how many|in total|altogether|left|remain|\btotal\b", q):
         return
+    init = re.search(
+        r"\b(?:has|have|had|starts? with|started with)\s+(\d{1,12})\s+([a-z]+)\b",
+        q[: group.start()],
+    )
+    extra = re.search(
+        r"\band\s+(\d{1,12})\s+(?:extra|more|spare|additional|loose)\s+([a-z]+)\b",
+        q[group.end() :],
+    )
     changes = list(
         re.finditer(
             r"\b(gave away|gave|lost|sold|removed|used|ate|spent|bought|added|found|got|received|donated|handed out) (\d{1,12})(?: (\w+))?",
             q[group.end() :],
         )
     )
-    if len(re.findall(NUMBER, q)) != 2 + len(changes):
+    expected_nums = 2 + len(changes) + (1 if init else 0) + (1 if extra else 0)
+    if len(re.findall(NUMBER, q)) != expected_nums:
         return
     if re.search(r"\b(?:not|never|didn't|except|unless|twice|half|per|empty)\b", q):
         return
     count, container, size, noun = group.groups()
     if not re.search(
-        rf"\b(?:how many (?:{noun}|do|are|will|did|does|remain|were|is|would)|in total|altogether)\b",
+        rf"\b(?:how many (?:{noun}|do|are|will|did|does|remain|were|is|would)|in total|altogether|total {noun})\b",
         q,
     ):
         return
     n = int(count) * int(size)
     proof = f"{count} × {size}"
+    if init:
+        init_n = int(init[1])
+        n += init_n
+        proof = f"{init_n} + {proof}"
+    if extra:
+        extra_n = int(extra[1])
+        n += extra_n
+        proof = f"{proof} + {extra_n}"
     for op, x, unit in (m.groups() for m in changes):
         amount = int(x)
         if unit == container:
@@ -415,6 +470,47 @@ def groups(q, state, turn):
     )
 
 
+def scaling(q, state, turn):
+    m = re.search(
+        rf"\bfor\s+({NUMBER})\s+([a-z]+)\s+(?:uses?|needs?|requires?|takes?)\s+({NUMBER})\s+([a-z]+)(?:\s+of\s+([a-z][a-z ]{{0,24}}?))?[.,!?\s]+.*?\bfor\s+({NUMBER})\s+([a-z]+)\b",
+        q,
+    )
+    if not m:
+        return
+    base_n, unit1, qty, unit2, item, target_n, unit1_b = m.groups()
+    if unit1.removesuffix("s") != unit1_b.removesuffix("s") or not F(base_n):
+        return
+    res = F(qty) * F(target_n) / F(base_n)
+    turn.charge(2)
+    label = f"{unit2} of {item.strip()}" if item else unit2
+    proof = f"{qty} ÷ {base_n} × {target_n} = {fmt(res)} {label}."
+    return scalar(res, state, turn, proof, "scaling", unit2)
+
+
+def recipient(q, state, turn):
+    m = re.search(
+        rf"\b([a-z]+)\s+(?:has|had)\s+(\d{{1,12}})\s+([a-z]+)\s+and\s+([a-z]+)\s+(?:has|had)\s+(\d{{1,12}})\s+([a-z]+)[.,!?\s]+([a-z]+)\s+(?:gives?|gave|hands?|handed|sends?|sent)\s+(\d{{1,12}})\s+([a-z]+)\s+to\s+([a-z]+)[.,!?\s]+.*?how many(?:\s+[a-z]+)?\s+(?:does|did|has)\s+([a-z]+)\s+have",
+        q,
+    )
+    if not m:
+        return
+    p1, n1, u1, p2, n2, u2, giver, delta, u3, receiver, target = m.groups()
+    if len({u1.removesuffix("s"), u2.removesuffix("s"), u3.removesuffix("s")}) != 1:
+        return
+    counts = {p1: int(n1), p2: int(n2)}
+    if giver not in counts or receiver not in counts or target not in counts:
+        return
+    d = int(delta)
+    if counts[giver] < d:
+        return Answer(f"{giver.capitalize()} does not have {d} {u1} to give.", "clarify", 0.25)
+    counts[giver] -= d
+    counts[receiver] += d
+    ans_n = counts[target]
+    turn.charge(2)
+    proof = f"{target.capitalize()}: {n1 if target == p1 else n2} {'+' if target == receiver else '−'} {d} = {ans_n} {u1}."
+    return scalar(ans_n, state, turn, proof, "transfer", u1 if ans_n != 1 else u1.removesuffix("s"))
+
+
 def measure(q, previous, state, turn):
     if len(q) > 1500 or DIGITS.search(q):
         return
@@ -429,4 +525,6 @@ def measure(q, previous, state, turn):
         or rates(q, state, turn)
         or commerce(q, state, turn)
         or groups(q, state, turn)
+        or scaling(q, state, turn)
+        or recipient(q, state, turn)
     )

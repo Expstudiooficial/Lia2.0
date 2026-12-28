@@ -323,6 +323,10 @@ class Result:
 
 
 def _program(root, names):
+    if any(n in ("python", "python3") for n in names) and sys.executable:
+        exe = Path(sys.executable).resolve()
+        if exe.is_file() and not exe.is_relative_to(root):
+            return str(exe)
     for name in names:
         path = shutil.which(name)
         if not path:

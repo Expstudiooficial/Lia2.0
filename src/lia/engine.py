@@ -2895,43 +2895,6 @@ class LiaEngine:
             self._active_chat = conversation_id
         return self._context
 
-    def studio_snapshot(self, conversation_id):
-        """Read the current immutable project specifications, including after a restart."""
-        with self._respond_lock:
-            ctx = self._activate_context(conversation_id)
-            return {k: ctx.get(k) for k in ("song", "picture", "last_intent")}
-
-    def render_project(self, conversation_id, project, cancel=None):
-        """Commit a visual editor render with its chat's undo record in a single transaction."""
-        from .prism import Picture, image_turn
-        from .music import Song, music_turn
-        from .projects import remember
-        from .working import serialize
-        if not isinstance(project,(Picture,Song)):
-            raise ValueError("Expected a Prism or Pulse project.")
-        with self._respond_lock:
-            ctx = self._activate_context(conversation_id)
-            if cancel and cancel.is_set():
-                raise InterruptedError("Cancelled")
-            if isinstance(project, Picture):
-                key,kind="picture","image"
-                text,new=image_turn("",None,None,snapshot=project,cancel=cancel)
-            else:
-                key,kind="song","music"
-                text,new=music_turn("",None,snapshot=project,cancel=cancel)
-            if cancel and cancel.is_set():
-                raise InterruptedError("Cancelled")
-            if new is None:
-                raise ValueError(text)
-            revised = dict(ctx)
-            remember(revised,kind,ctx.get(key),new)
-            revised.update({key:new,"last_intent":kind,"last_reply":text})
-            mid=self.memory.add_message(conversation_id,"lia",text,snapshot=serialize(revised))
-            if mid < 0:
-                raise ValueError("The destination chat no longer exists.")
-            self._context = revised
-            return text,mid
-
     def respond(self, message: str, effort: Effort = Effort.AUTO,
                 conversation_id: Optional[str] = None,
                 store_as: Optional[str] = None, *, limits=None, cancel=None,
@@ -3016,103 +2979,19 @@ class LiaEngine:
         cancel = turn.cancel if turn else None
         _respond_started = _time.monotonic()
         if store_as is None or store_as == message:
-            from .music import music_turn
-            from .prism import image_turn, soundtrack, cover_for
-            active = self._context.get("last_intent")
-            previous_song = self._context.get("song")
-            previous_image = self._context.get("picture")
             request = message.lower().strip(" .!?")
-            from .projects import history, remember
-            undo=re.fullmatch(r"(undo|redo)(?: (?:the )?(?:last )?(?:change|edit))?",request)
             from .quantities import reason as count_reason
-            counts=count_reason(request,self._context)
-            from .creative_edits import sequence
-            from .studio_recall import inspect as inspect_studio, instruments
-            recalled = inspect_studio(request,self._context) if not counts else None
-            chain = sequence(request,self._context) if not counts and not recalled else None
-            if recalled:
-                kind, tool, text = "creative_recall", "LIA", recalled
-            elif chain:
-                kind, snapshot, text = chain
-                tool = "Prism" if kind=="image" else "Pulse"
-                if snapshot is None:
-                    kind="creative_recall"
-                elif kind=="image":
-                    text,self._context["picture"]=image_turn("",previous_image,previous_song,snapshot=snapshot, cancel=cancel)
-                else:
-                    text,self._context["song"]=music_turn("",previous_song,snapshot=snapshot, cancel=cancel)
-            elif counts:
-                kind,tool,text="quantities","count graph",counts
-            elif undo and active in ("image","music"):
-                text=history(self._context,active,undo[1],cancel=cancel)
-                kind,tool="creative_recall","LIA"
-            elif request in {"what did we make", "show my settings", "what settings did you use",
-                           "what did we create", "show my creative settings"}:
-                summary = []
-                if previous_image:
-                    pic = previous_image
-                    if pic.layers:summary.append("Layers · "+", ".join((a.color+" "+a.name).strip() for a in pic.layers))
-                    summary.append(f"Prism · {pic.scene}, {pic.palette}, {pic.weather}, {pic.shape}, seed {pic.seed}")
-                if previous_song:
-                    song = previous_song
-                    layers = instruments(song)
-                    key = song.key.capitalize() or "seeded key"
-                    summary.append(f"Pulse · {song.style}, {song.seconds}s, {song.bpm} BPM, {key} "
-                                   f"{'minor' if song.dark else 'major'}, {layers}, "
-                                   f"{'drums' if song.drums else 'no drums'}, {song.output}, seed {song.seed}")
-                    if song.swaps:summary.append("Instruments · "+", ".join(f"{a} → {b}" for a,b in song.swaps))
-                    if song.muted or song.solo:summary.append(f"Muted {song.muted}, solo {song.solo or 'off'}")
-                    if song.singer:
-                        summary.append(f"Singer: {song.singer.capitalize()}")
-                    cover = cover_for(song)
-                    summary.append(f"Video scene: {cover.scene}, {cover.weather}, seed {cover.seed}")
-                text = "\n\n".join(summary) or "No music or images created in this chat yet."
-                kind, tool = "creative_recall", "LIA"
-            elif request in {"who is singing", "which singer did you use", "what voice did you use",
-                             "why did you choose that cover", "what is the cover based on"}:
-                if not previous_song:
-                    text = "There's no track in this chat yet."
-                elif "cover" in request:
-                    cover = cover_for(previous_song)
-                    reason = ("the picture you selected" if previous_song.backdrop else
-                              f"the theme and style of the {previous_song.style} track")
-                    text = f"I used {reason} for the {cover.scene} cover with the {cover.palette} palette."
-                elif previous_song.singer:
-                    text = f"The lead is {previous_song.singer.capitalize()}, a synthetic singing preset. Try 'use singer Kai' or 'use a female voice'."
-                else:
-                    text = "There's no lead singer on this track. Try 'use singer Luna'."
-                kind, tool = "creative_recall", "LIA"
+            counts = count_reason(request, self._context)
+            kind, tool, text = None, None, None
+            if counts:
+                kind, tool, text = "quantities", "count graph", counts
             elif request in {"what can you create", "what can you generate", "what tools do you have"}:
-                text = ("I can help with chat and Python, compose music with Pulse and draw scenes with Prism. "
-                        "Try /image city neon followed by 'make a soundtrack for it', "
-                        "or /music lofi piano 15s followed by 'make an album cover for it'.")
+                text = ("I can help with natural English and Slovak chat, reasoning, word problems, "
+                        "coding (Python, JavaScript, HTML/CSS websites), local project files, "
+                        "web research, and LIA Voice.")
                 kind, tool = "capabilities", "LIA"
-            elif request in {"make a soundtrack for it", "make music for this image",
-                             "make a soundtrack for this image", "/music from image"}:
-                if previous_image:
-                    text, self._context["song"] = music_turn(soundtrack(previous_image), previous_song, backdrop=previous_image, cancel=cancel)
-                else:
-                    text = "Create a scene with /image first, then ask for a soundtrack."
-                kind, tool = "music", "Pulse"
-            else:
-                art = image_turn(message, previous_image if active == "image" or
-                                 request.startswith("/image") else None, previous_song, cancel=cancel)
-                kind, tool = None, None
-                if art:
-                    text, self._context["picture"] = art
-                    kind, tool = "image", "Prism"
-                else:
-                    explicit_song = re.fullmatch(r"(?:export|save) the (?:song|track) (?:as |to )?(?:a )?(?:wav|mp4)",request)
-                    voice_edit = re.fullmatch(r"(?:use|switch to|add) (?:a |the )?(?:(?:male|female) (?:singer|voice)|(?:singer|voice) \w+)|remove (?:the )?singer",request)
-                    music = music_turn(message, previous_song if active == "music" or explicit_song or voice_edit or
-                                       request.startswith("/music") else None, cancel=cancel)
-                    if music:
-                        text, self._context["song"] = music
-                        kind, tool = "music", "Pulse"
             if kind:
-                if kind=="music":remember(self._context,kind,previous_song,self._context.get("song"))
-                if kind=="image":remember(self._context,kind,previous_image,self._context.get("picture"))
-                self._context.update(last_intent=active if kind=="creative_recall" else kind, dialogue=None,
+                self._context.update(last_intent=kind, dialogue=None,
                                      last_reply=text, last_user_text=message, last_uncertain=False)
                 return Response(text, kind, Effort.MEDIUM,
                                 trace=[f"composer={tool}"])

@@ -1,4 +1,4 @@
-name: Build Cofriend 1.6.0
+name: Build Cofriend 1.7.0
 on:
   workflow_dispatch:
     inputs:
@@ -30,16 +30,6 @@ jobs:
       - name: Assemble verified Cofriend source
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         run: python cofriend/stage.py
-      - uses: actions/checkout@v6
-        if: inputs.platform == 'both' || inputs.platform == matrix.platform
-        with:
-          repository: wrong-nebula/sculta
-          ref: 72f85d57e766fcaab7cf7d23e638c77cd653566a
-          path: sculta-source
-          persist-credentials: false
-      - name: Compile and smoke-test the Sculta native engine
-        if: inputs.platform == 'both' || inputs.platform == matrix.platform
-        run: python cofriend/build_sculta.py ${{ matrix.platform }}
       - name: Stage verified Kokoro, Silero and Whisper models
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         run: python src/lia/voice_pack.py ${{ matrix.platform }}
@@ -52,8 +42,8 @@ jobs:
           working-directory: build/native
           target: ${{ matrix.target }}
           runner-python-version: '3.12'
-          build-number: 12
-          build-version: 1.6.0
+          build-number: 13
+          build-version: 1.7.0
           output-directory: build/app
       - name: Verify the Android package
         if: matrix.target == 'apk' && inputs.platform != 'windows'
@@ -66,7 +56,7 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               if "AndroidManifest.xml" not in z.namelist() or z.testzip():
                   raise SystemExit("Corrupt APK")
-          shutil.copyfile(apk,"downloads/cofriend-1.6.0-android.apk")
+          shutil.copyfile(apk,"downloads/cofriend-1.7.0-android.apk")
           PY
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --print-certs downloads/*.apk
@@ -93,7 +83,7 @@ jobs:
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
           New-Item -ItemType Directory downloads
-          Compress-Archive -Path "build/native/build/app/*" -DestinationPath downloads/cofriend-1.6.0-windows.zip
+          Compress-Archive -Path "build/native/build/app/*" -DestinationPath downloads/cofriend-1.7.0-windows.zip
       - uses: actions/upload-artifact@v7
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         with:

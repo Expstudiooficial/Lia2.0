@@ -11,7 +11,7 @@ TOPICS = {
     "math": ("scalar", "unit", "parts", "pending"),
     "logic": ("theory",),
     "comparison": ("comparison",),
-    "code": ("sequence", "table"),
+    "code": ("sequence", "table", "site", "program"),
     "places": ("query",),
     "order": ("order",),
     "route": ("network",),
@@ -30,6 +30,8 @@ ALIASES = {
     "problem": "math",
     "python": "code",
     "function": "code",
+    "website": "code",
+    "site": "code",
     "program": "code",
     "schedule": "tasks",
     "time limit": "tasks",
@@ -528,4 +530,4 @@ def recovery(raw, text, lang, ctx):
     ):
         return "I couldn't pin down the task. What should the result contain, and who is it for?"
     if re.match(r"^(who|what|when|where|why|which|how) ", q):
-        return "I'm missing information to answer that reliably. Can you narrow it to a particular person, place, event or example?"
+        return "I don't have enough reliable information to answer that yet. Can you narrow it to a particular person, place, event or example?"

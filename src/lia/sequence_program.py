@@ -12,6 +12,7 @@ import operator
 import re
 
 from .deliberation import Answer, LimitReached
+from . import code_targets
 
 COMPARE = {
     ">": operator.gt,
@@ -397,10 +398,26 @@ def description(steps):
 
 
 def respond(
-    steps, kind, state, turn, pairs=(), tests=False, hypothesis=False, extra=""
+    steps,
+    kind,
+    state,
+    turn,
+    pairs=(),
+    tests=False,
+    hypothesis=False,
+    extra="",
+    *,
+    lang="python",
+    name="select_items",
 ):
     try:
         src, cases = verify(steps, kind, pairs, turn)
+        code_targets.checked_name(name)
+        if lang == "javascript":
+            src = code_targets.javascript(steps, name, kind)
+        else:
+            src = src.replace("def select_items(", f"def {name}(", 1)
+            ast.parse(src)
     except (ValueError, TypeError, OverflowError):
         return Answer(
             "The proposed operations didn't pass my checks. Can you give one representative input and its expected output?",
@@ -410,22 +427,33 @@ def respond(
     state["sequence"] = {
         "steps": steps,
         "kind": kind,
+        "lang": lang,
+        "name": name,
         "pairs": list(pairs),
         "guess": hypothesis,
     }
-    lines = [f"assert select_items({a!r}) == {b!r}" for a, b in cases if len(a) <= 20]
-    code = src + ("\n\n" + "\n".join(lines) if tests else "")
+    code = src + ("\n\n" + code_targets.code_checks(lang, name, cases) if tests else "")
+    target = " Python plan" if lang == "javascript" else ""
+    if target:
+        turn.event(
+            "compile",
+            "Emitted JavaScript from the checked list plan. JavaScript was not run.",
+        )
     note = (
         ("One possible rule is " if hypothesis else "Operations in order · ")
         + description(steps)
         + "."
     )
+    block = f"```{lang}\n{code}\n```"
+    verification = f"{len(cases)}{target} checks passed."
+    if target:
+        verification += " I haven't run the JavaScript."
     return Answer(
-        f"```python\n{code}\n```\n\n{note} {len(cases)} checks passed." + extra,
+        f"{block}\n\n{note} {verification}" + extra,
         "how_to_code",
-        0.63 if hypothesis else 0.94,
-        (note, f"Executed {len(cases)} checks on closed generated source."),
-        f"```python\n{code}\n```",
+        0.63 if hypothesis else (0.87 if target else 0.94),
+        (note, f"Executed {len(cases)} checks on closed generated Python source."),
+        block,
     )
 
 
@@ -434,8 +462,41 @@ def sequence_request(raw, q, prior, state, turn):
         return
     plan = prior.get("sequence")
     request = re.search(
-        r"\b(?:python|code|function|algorithm|program|implement|infer|pattern)\b", q
+        r"\b(?:python|javascript|js|code|function|algorithm|program|implement|infer|pattern)\b",
+        q,
     )
+    if not (request or plan):
+        return
+    lang = code_targets.language(q, plan.get("lang", "python") if plan else "python")
+    if not lang:
+        return
+    try:
+        default = "selectItems" if lang == "javascript" else "select_items"
+        name = code_targets.identifier(raw, default)
+    except ValueError as exc:
+        return Answer(str(exc), "clarify", 0.24)
+    # Protect literal identifiers from the operation grammar. A function
+    # called 'take' must not become an extra slicing instruction.
+    q = re.sub(
+        r"\b(function|method|func|routine) (?:named|called|with (?:the )?name) \w+",
+        r"\1",
+        q,
+    )
+    if plan and re.fullmatch(
+        r"(?:now |actually |please |can you |do (?:it|that) |convert (?:it|that) |show (?:it|me) |rewrite (?:it|that) |in |to |with |use |the same (?:thing )?){0,6}(?:python|javascript|js)(?: instead| too| please)?|(?:show |just |the |only )*(?:code|source)(?: only)?",
+        q,
+    ):
+        return respond(
+            plan["steps"],
+            plan["kind"],
+            state,
+            turn,
+            plan["pairs"],
+            False,
+            plan["guess"],
+            lang=lang,
+            name=plan.get("name", default),
+        )
     tests = bool(re.search(r"\b(?:tests?|asserts?|assertions?|examples?)\b", q))
     pairs = parse_pairs(raw) if re.search("→|->|=>|maps to|becomes", raw) else []
     if pairs and (request or plan):
@@ -470,7 +531,18 @@ def sequence_request(raw, q, prior, state, turn):
         extra = " Other rules can fit finite examples."
         if len(candidates) > 1:
             extra += f" Another match is {description(candidates[1])}."
-        return respond(candidates[0], kind, state, turn, pairs, tests, True, extra)
+        return respond(
+            candidates[0],
+            kind,
+            state,
+            turn,
+            pairs,
+            tests,
+            True,
+            extra,
+            lang=lang,
+            name=name,
+        )
     if plan and re.fullmatch(
         r"(?:please |now |can you )?(?:add|include|show|give me|write|generate|explain) (?:me )?(?:some |the |your )?(?:tests?|assertions?|examples?|code|solution|it)(?: for (?:it|that|this))?",
         q,
@@ -483,6 +555,8 @@ def sequence_request(raw, q, prior, state, turn):
             plan["pairs"],
             tests,
             plan["guess"],
+            lang=lang,
+            name=plan.get("name", default),
         )
     if plan and (
         m := re.fullmatch(
@@ -517,7 +591,7 @@ def sequence_request(raw, q, prior, state, turn):
     q = re.sub(r"\b(" + "|".join(small) + r")\b", lambda m: str(small.index(m[1])), q)
     q = re.sub(r"\b(?:divisible by|multiples? of) (\d+)\b", r"divisible by \1", q)
     if re.search(
-        r"\b(?:dictionary|dictionaries|object|record|dict|key|rows?|csv|file|json|pandas|javascript|typescript|group|database|dataframe|sql|words? frequency)\b",
+        r"\b(?:dictionary|dictionaries|object|record|dict|key|rows?|csv|file|json|pandas|typescript|group|database|dataframe|sql|words? frequency)\b",
         q,
     ):
         return
@@ -525,13 +599,27 @@ def sequence_request(raw, q, prior, state, turn):
         return
     # Leave existing simple generators and record-specific operations in place.
     numeric = re.search(
-        r"\b(?:largest|highest|lowest|smallest|biggest|top|bottom|even|odd|positive|negative|squares?|cube|absolute|running sum|cumulative sum|differences|pairwise|chunk|chunks|window|windows|nonzero|multiple|divisible)\b",
+        r"\b(?:largest|highest|lowest|smallest|biggest|top|bottom|even|odd|positive|negative|squares?|cube|absolute|running sum|cumulative sum|differences|pairwise|chunk|chunks|window|windows|nonzero|multiple|divisible|greater than|less than|at least|at most|above|below|under|over)\b",
         q,
     )
     text = re.search(r"\b(?:strings?|text|words?|whitespace)\b", q) and re.search(
         r"\b(?:strip|trim|lowercase|uppercase|casefold|alphabetically|lengths|empty|case insensitive|unique|distinct|deduplicate|remove duplicates)\b",
         q,
     )
+    if re.search(
+        r"\b(?:list|array|sequence|items|numbers|values|integers)\b", q
+    ) and re.search(
+        r"\b(?:sort(?:ed)?|deduplicate|reverse|ascending|descending|sum|average|mean|unique|distinct|first|last|remove duplicates|skip|multiply|add|count|length|take|drop)\b",
+        q,
+    ):
+        if re.search(r"\b(?:strings|words|text)\b", q):
+            text = True
+        elif not text:
+            numeric = True
+    if re.search(
+        r"\b(?:count|find|search for) (?:occurrences|matching|how many times)\b", q
+    ):
+        return
     fresh = bool(request and (text or numeric))
     if not fresh and (
         not plan
@@ -722,6 +810,9 @@ def sequence_request(raw, q, prior, state, turn):
             "offset": "add",
             "double": "double",
             "by_length": "length",
+            "alphabetical": "alphabetic|alphabetically",
+            "divisible": "divisible",
+            "absolute": "absolute",
             "nonempty": "empty|blank",
             "strip": "strip|trim",
             "lower": "lowercase",
@@ -754,5 +845,22 @@ def sequence_request(raw, q, prior, state, turn):
         op in ("chunk", "window") for op, k in steps
     ):
         return Answer("How many items should each group contain?", "clarify", 0.25)
+    if (
+        fresh
+        and lang == "python"
+        and name == default
+        and not re.search(r"\b(?:called|named)\b", raw, re.I)
+    ):
+        name = {("sort",): "sort_list", ("unique",): "unique"}.get(
+            tuple(op for op, _ in steps), name
+        )
     turn.select(len(steps) + 1)
-    return respond(steps, kind, state, turn, tests=tests)
+    return respond(
+        steps,
+        kind,
+        state,
+        turn,
+        tests=tests,
+        lang=lang,
+        name=name if fresh else plan.get("name", default),
+    )

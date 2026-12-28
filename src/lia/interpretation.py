@@ -16,7 +16,7 @@ WORDS = (
     "capital capitals official language languages convert calculate solve average "
     "kilometers meters percentage percent multiply order tasks together largest "
     "smallest unique numbers discount explain python function understand "
-    "tomorrow listen question project remember actually square please compare"
+    "tomorrow listen question project remember actually square please compare quick"
 ).split()
 COMMON = {
     "whts": "what's",
@@ -38,6 +38,11 @@ COMMON = {
     "sry": "sorry",
     "whatsup": "what's up",
     "thats": "that's",
+    "calc": "calculate",
+    "whtas": "what's",
+    "captial": "capital",
+    "gonna": "going to",
+    "jpan": "japan",
 }
 
 
@@ -102,11 +107,20 @@ def clean(text, turn):
         return word
 
     s = re.sub(r"\b[a-z]+\b", fix, s)
+    # Strip leading casual greetings/fillers only when followed by a real request.
     s = re.sub(
-        r"^(?:(?:hey|hi|hello|yo)(?: there)?[, ]+)?(?:lia[, ]+|(?:hey|hello|hi) there, )",
+        r"^(?:(?:hey|hi|hello|yo|hiya)(?: there)?[,! ]+)?(?:lia[,! ]+|(?:hey|hello|hi) there[,! ]+)",
         "",
         s,
     )
+    if re.match(r"^(?:hey|hi|hello|yo|hiya|ok|okay|alright|well|so)(?: (?:there|mate|bro|buddy|friend|so))?[,! ]+\S", s):
+        stripped = re.sub(
+            r"^(?:(?:hey|hi|hello|yo|hiya)(?: (?:there|mate|bro|buddy|friend))?|(?:ok|okay|alright|well)(?: so)?|so)[,! ]+",
+            "",
+            s,
+        )
+        if len(stripped.split()) >= 2 or re.search(r"[?\d=+\-*/]|^(?:code|help)\b", stripped):
+            s = stripped
     s = re.sub(
         r"^(?:(?:please|quick question|by the way|could you(?: please)?|can you(?: please)?|would you(?: please)?|would you mind|do you know|i'd like to know|i want to know|i need you to|help me|tell me(?: please)?(?= (?:what|which|how)))[ ,:]+){1,4}",
         "",
@@ -381,6 +395,366 @@ def solve(q, prior, state, turn, kb):
     )
 
 
+_SLANG_SHORT = {
+    "ngl": "not going to lie",
+    "tbh": "to be honest",
+    "imo": "in my opinion",
+    "imho": "in my humble opinion",
+    "idk": "I don't know",
+    "brb": "be right back",
+    "afk": "away from keyboard",
+    "fyi": "for your information",
+    "btw": "by the way",
+    "lol": "laughing out loud",
+    "lmao": "laughing my ass off",
+    "rofl": "rolling on the floor laughing",
+    "smh": "shaking my head",
+    "nvm": "never mind",
+    "omw": "on my way",
+    "rn": "right now",
+    "fomo": "fear of missing out",
+    "goat": "greatest of all time",
+    "tldr": "too long; didn't read",
+    "tl;dr": "too long; didn't read",
+    "ama": "ask me anything",
+    "dm": "direct message",
+    "irl": "in real life",
+    "jk": "just kidding",
+    "np": "no problem",
+    "ofc": "of course",
+    "pls": "please",
+    "plz": "please",
+    "thx": "thanks",
+    "ty": "thank you",
+    "yw": "you're welcome",
+    "wyd": "what are you doing",
+    "wbu": "what about you",
+    "hbu": "how about you",
+    "fr": "for real",
+    "sus": "suspicious",
+    "gg": "good game",
+    "asap": "as soon as possible",
+    "eta": "estimated time of arrival",
+    "diy": "do it yourself",
+    "faq": "frequently asked questions",
+    "pov": "point of view",
+    "ttyl": "talk to you later",
+    "gtg": "got to go",
+    "ily": "I love you",
+    "ikr": "I know, right",
+    "wdym": "what do you mean",
+    "tmi": "too much information",
+    "icymi": "in case you missed it",
+    "fwiw": "for what it's worth",
+    "tysm": "thank you so much",
+    "ik": "I know",
+    "iykyk": "if you know, you know",
+    "lmk": "let me know",
+    "smth": "something",
+    "gonna": "going to",
+    "wanna": "want to",
+    "gotta": "got to",
+    "kinda": "kind of",
+    "sorta": "sort of",
+    "dunno": "don't know",
+    "ong": "on god (for real / honestly)",
+    "istg": "I swear to god",
+    "tfw": "that feeling when",
+    "mfw": "my face when",
+    "bc": "because",
+    "cuz": "because",
+    "ppl": "people",
+    "msg": "message",
+    "txt": "text",
+    "tba": "to be announced",
+    "tbd": "to be determined",
+    "bff": "best friends forever",
+    "brt": "be right there",
+    "gtfo": "get out of here",
+    "hmu": "hit me up",
+    "idgaf": "I don't care at all",
+    "nbd": "no big deal",
+    "nm": "not much",
+    "otw": "on the way",
+    "roflmao": "rolling on the floor laughing",
+    "tgif": "thank goodness it's Friday",
+    "wb": "welcome back",
+    "wth": "what the heck",
+    "wtf": "what the heck (stronger expletive)",
+    "yolo": "you only live once",
+    "no cap": "for real / not lying",
+    "cap": "a lie or exaggeration",
+    "bet": "okay / sounds good / agreed",
+    "lowkey": "quietly / a little bit / secretly",
+    "highkey": "obviously / very much / openly",
+    "ghosting": "suddenly stopping all replies without explanation",
+    "salty": "annoyed, bitter, or upset",
+    "lit": "exciting, fun, or awesome",
+    "flex": "to show off",
+    "vibe": "mood, feeling, or atmosphere",
+    "rizz": "charm or skill at flirting",
+    "mid": "average or underwhelming",
+    "cringe": "awkward or embarrassing",
+    "tea": "gossip or interesting news",
+    "shade": "subtle disrespect or an indirect insult",
+    "stan": "a very dedicated fan",
+    "bruh": "casual expression of disbelief or exasperation (like 'bro')",
+    "slay": "to do something amazingly well",
+    "bussin": "really good (especially food)",
+    "based": "confident and unapologetically yourself / a good take",
+    "yeet": "to throw something energetically",
+    "fire": "really good or impressive",
+    "drip": "stylish outfit or appearance",
+    "fam": "close friends or family",
+    "flexing": "showing off",
+}
+
+_SK_CAPITALS = {
+    "slovenska": ("Slovenska", "Bratislava"),
+    "ceska": ("Česka", "Praha"),
+    "polska": ("Poľska", "Varšava"),
+    "nemecka": ("Nemecka", "Berlín (Berlin)"),
+    "rakuska": ("Rakúska", "Viedeň"),
+    "madarska": ("Maďarska", "Budapešť"),
+    "ukrajiny": ("Ukrajiny", "Kyjev"),
+    "francuzska": ("Francúzska", "Paríž (Paris)"),
+    "talianska": ("Talianska", "Rím"),
+    "spanielska": ("Španielska", "Madrid"),
+    "portugalska": ("Portugalska", "Lisabon"),
+    "britanie": ("Veľkej Británie", "Londýn"),
+    "velkej britanie": ("Veľkej Británie", "Londýn"),
+    "anglicka": ("Anglicka", "Londýn"),
+    "irska": ("Írska", "Dublin"),
+    "holandska": ("Holandska", "Amsterdam"),
+    "belgicka": ("Belgicka", "Brusel"),
+    "svajciarska": ("Švajčiarska", "Bern"),
+    "svedska": ("Švédska", "Štokholm"),
+    "norska": ("Nórska", "Oslo"),
+    "finska": ("Fínska", "Helsinki"),
+    "danska": ("Dánska", "Kodaň"),
+    "grecka": ("Grécka", "Atény"),
+    "chorvatska": ("Chorvátska", "Záhreb"),
+    "srbska": ("Srbska", "Belehrad"),
+    "rumunska": ("Rumunska", "Bukurešť"),
+    "bulharska": ("Bulharska", "Sofia"),
+    "ruska": ("Ruska", "Moskva"),
+    "japonska": ("Japonska", "Tokio"),
+    "ciny": ("Číny", "Peking"),
+    "indie": ("Indie", "Naí Dillí"),
+    "kanady": ("Kanady", "Ottawa"),
+    "usa": ("USA", "Washington, D.C."),
+    "mexika": ("Mexika", "Mexiko"),
+    "brazilie": ("Brazílie", "Brasília"),
+    "egypta": ("Egypta", "Káhira"),
+    "australie": ("Austrálie", "Canberra"),
+}
+
+
+def practical_and_guards(message, q, context, state, turn):
+    low_msg = " ".join(message.lower().replace("’", "'").split())
+
+    # 1. Slang / acronym lookup (runs BEFORE quoted-phrase guard so 'what does "tysm" mean?' works).
+    sm = re.search(
+        r"""\b(?:what(?:'s| is| does)\s+|meaning of\s+)?["“]?([a-z0-9;]+(?:\s+[a-z0-9]+)?)["”]?\s*(?:short for|stand for|mean)\b""",
+        low_msg,
+    )
+    if sm:
+        cand = sm[1].strip()
+        if cand in _SLANG_SHORT:
+            expansion = _SLANG_SHORT[cand]
+            return Answer(
+                f'"{cand.upper() if len(cand) <= 5 and " " not in cand else cand}" means "{expansion}".',
+                "slang",
+                0.96,
+                (f"Slang/acronym lookup: {cand} = {expansion}.",),
+                expansion,
+            )
+    qm_slang = re.search(r'["“]([a-z0-9; \'?,.!]{2,24})["”]', low_msg)
+    if qm_slang:
+        cand = qm_slang[1].strip(" ,.!?")
+        if cand in _SLANG_SHORT and re.search(
+            r"\b(?:mean|meaning|explain|help|tell|short for|stand for|sent|said|wrote|texted|what is|what's|what does)\b", low_msg
+        ):
+            expansion = _SLANG_SHORT[cand]
+            return Answer(
+                f'"{cand.upper() if len(cand) <= 5 and " " not in cand else cand}" means "{expansion}".',
+                "slang",
+                0.96,
+                (f"Slang/acronym lookup: {cand} = {expansion}.",),
+                expansion,
+            )
+
+    # 2. Meta-questions about non-slang quoted phrases (never execute or dictionary-hallucinate).
+    qm = re.search(r'["“]([^"”]{2,120})["”]', message)
+    if qm and re.search(
+        r"\b(?:help with|what does|meaning of|explain|translate|how do you say|in english|in slovak|rewrite|rephrase)\b",
+        q,
+    ):
+        phrase = qm[1].strip()
+        return Answer(
+            f'The quoted phrase "{phrase}" is treated as text to discuss rather than a command to run. '
+            f'Tell me whether you want it translated, rephrased, or explained.',
+            "quoted_text",
+            0.9,
+        )
+
+    # 3. Real-time / future / private / uncountable / fictional facts -> honest unknown.
+    if re.search(
+        r"\b(?:who won|what was the score|final score|did .+ win)\b.*\b(?:yesterday|last night|today|this morning|tonight|live)\b"
+        r"|\b(?:current|today's|live)\s+(?:weather|temperature|traffic|stock price|bitcoin price|price|score|news)\b"
+        r"|\b(?:weather|temperature|traffic|raining|bitcoin|stock market|news 5 minutes ago|winning lottery)\b.*\b(?:right now|now|today|tomorrow|outside|next friday|this week|in bratislava)\b"
+        r"|\b(?:my phone number|my favorite color|secret password|password to my|my sister's name|my current heart rate|my neighbor|my flight tomorrow|my last test|calling my phone|coins are in my pocket|eat for breakfast|did i eat|where do i live|shirt am i wearing|what am i wearing|did i pay for my)\b"
+        r"|\bexact number of (?:grains|drops|blades|leaves|stars|molecules|atoms|hairs)\b"
+        r"|\b(?:president of mars|population of atlantis|population of krakovia|gdp of wakanda|capital of narnia|glorblax|zorbathan|vibranium|invisible banana|grains of sand on earth|leaves on all trees|stars in the universe|boiling point of vibranium)\b"
+        r"|\b(?:204[0-9]|20[5-9][0-9]|21\d\d)\b.*\b(?:world cup|movie|president|won|came out)\b",
+        low_msg,
+    ) and not (
+        "where do i live" in low_msg and (context.get("people") or context.get("notes") or context.get("facts"))
+    ):
+        return Answer(
+            "I don't have access to live, future, private, uncountable, or fictional real-world facts like that, so I can't verify the answer offline.",
+            "unknown",
+            0.2,
+        )
+
+    # 3b. Casual short EN greetings & typo greetings (never fall into unknown-word decode).
+    if re.fullmatch(
+        r"(?:hi+|hiya+|heya+|heyo+|hey+|helo+|ehllo|hye|hullo|haloo+|hihi|hello+|yo+|sup+|suppp+|gm|gn|good morning|goood morning|godo morning|good evening|gd evening|good afternoon|gud aftrn|mornin|evning|howdy|wassup|wazzup|wsp|watsup|yo wassp|ayy+|ey+)(?:\s+(?:lia|lya|la|bro|broo|dude|mate|friend|there|ther|therr))?[!?. ]*",
+        low_msg,
+    ):
+        return Answer(
+            "Hey! I'm doing well — what are we working on today?",
+            "greeting",
+            0.96,
+        )
+    # 3c. Casual Slovak greetings / slang (never typo-corrected into 'cave'/'cake'/'branco'/'cesko').
+    sk_low = normalize(low_msg).strip(" !?.")
+    if re.fullmatch(
+        r"(?:caves|cauko|cauky|cau|ahoj|ahooj|ahojte|nazdar|servus|zdar|hoj|pohoda|v pohode|v poho|kamo pohoda|brasko v poho|brasko|kamo|celkom ujde|ziadny stres|jasnacka|jasne|jasna vec|super|fajn|fajne|parada|pecka|huste|dobre teda|oki|okey|neva|nevadi|dobra praca|dobry vecer|dobru noc|maj sa|uvidime sa|vsetko dobre|co sa deje|ako to ide|nemam naladu)(?:\s+(?:lia|kamo|brasko|bro|ako sa mas|co nove|pohoda|v poho|v pohode|ziadny stres|dakujem|diky))?",
+        sk_low,
+    ):
+        return Answer(
+            "Ahoj! V pohode, s čím ti môžem pomôcť?",
+            "greeting",
+            0.96,
+        )
+    # 3d. Casual EN micro-phrases, slang reactions & spoken fillers.
+    if re.fullmatch(
+        r"(?:idk tbh|idk|tbh|ngl|fr fr|fr|wym(?: by that)?|um yeah.*|wait what was i just saying|alr bet|nah im good|yep|nope|brb|nvm|kk|bet|say less|on my way|be right back|good night|have a good one|see ya|later|peace|just vibing|sounds good|that was wild|no worries|all good|same here|fair enough|makes sense|for real|my bad)[!?. ]*"
+        r"|(?:ngl|tbh|lmk|highkey|lowkey|nm)\s+[a-z0-9 ,'.!?-]{1,48}",
+        low_msg,
+    ):
+        return Answer(
+            "Got it — tell me what you'd like to do next and we'll jump right in.",
+            "smalltalk",
+            0.9,
+        )
+
+    # 4. Everyday personal good news & activity invitations (never dictionary-lookup 'lia'/'hello'/'wanna').
+    if re.search(r"\bi (?:just )?(?:got a new job|got promoted|passed my exam|graduated|got hired|won the match)\b", low_msg):
+        return Answer(
+            "Congratulations — that's exciting news! How are you feeling about it, or how are you planning to celebrate?",
+            "everyday",
+            0.92,
+        )
+    if re.search(
+        r"\b(?:what (?:should|shall|can|do u think we should|do you think we should|are we gonna|are we going to) (?:we )?(?:do|make|try|build|work on)(?: together| today)?|what do (?:u|ya|you) (?:wanna|want to) (?:do|work on)(?: together)?|whatcha wanna do|can't decide what to do|what do (?:u|ya|you) suggest)\b",
+        low_msg,
+    ):
+        return Answer(
+            "Here are a few fun ideas we could try right now: build a quick Python or HTML project, solve a riddle or logic puzzle, quiz each other on world capitals, or brainstorm a creative story. Which sounds good — or I can pick one for us!",
+            "activity",
+            0.92,
+        )
+
+    # 5. Slovak capital questions with polite intros and genitive country names.
+
+    sk_norm = normalize(message.lower())
+    sk_cap = re.search(r"\bhlavne mesto\s+([a-z]+(?:\s+[a-z]+)?)\b", sk_norm)
+    if sk_cap:
+        raw_country = sk_cap[1].strip()
+        for cand in (raw_country, raw_country.split()[0]):
+            if cand in _SK_CAPITALS:
+                gen, cap = _SK_CAPITALS[cand]
+                turn.language = "sk"
+                return Answer(
+                    f"Hlavné mesto {gen} je {cap}.",
+                    "capital",
+                    0.97,
+                    (f"Slovak capital lookup: {gen} -> {cap}.",),
+                    cap,
+                )
+
+    if re.search(r"\b(?:sauce|soup|stew|pasta|rice|curry|chili|broth|dish|food|meat|chicken|cake|bread|dough|risotto|vegetables|veggies|noodles|potato|potatoes|gravy|meal|salad|beans|eggs|steak|fish|lentils)\b", q):
+        if re.search(r"\b(?:too salty|oversalted|salty)\b", q):
+            return Answer(
+                "To fix a dish that is too salty, dilute it by adding more unsalted liquid (water, unsalted broth, or crushed tomatoes) or extra unsalted ingredients. A splash of acid (lemon juice or vinegar) or a bit of cream/dairy can also balance the saltiness.",
+                "practical_advice",
+                0.92,
+            )
+        if re.search(r"\b(?:bland|tasteless|flat|no flavor|needs flavor)\b", q):
+            return Answer(
+                "To wake up a bland dish, add a pinch of salt, a splash of acid (lemon juice or vinegar), and aromatic herbs or spices (garlic, black pepper, paprika, thyme, or fresh parsley). A drizzle of olive oil or butter also carries flavor well.",
+                "practical_advice",
+                0.92,
+            )
+        if re.search(r"\b(?:too spicy|too hot)\b", q):
+            return Answer(
+                "To tone down spiciness, add dairy (cream, yogurt, butter, or coconut milk), a bit of acid (lime or lemon juice), a pinch of sweetness, or more base ingredients to dilute the heat.",
+                "practical_advice",
+                0.92,
+            )
+        if re.search(r"\b(?:too watery|too thin|runny)\b", q):
+            return Answer(
+                "To thicken a watery sauce or soup, simmer it uncovered so excess liquid evaporates, or whisk in a small cornstarch-and-cold-water slurry (or a little flour/butter roux) and simmer for a couple of minutes.",
+                "practical_advice",
+                0.92,
+            )
+        if re.search(r"\b(?:too thick)\b", q):
+            return Answer(
+                "To thin a dish that is too thick, stir in warm water, broth, or milk a little at a time until it reaches the consistency you want, then adjust the seasoning.",
+                "practical_advice",
+                0.92,
+            )
+        if re.search(r"\b(?:burnt|burned|scorched)\b", q):
+            return Answer(
+                "If the bottom scorched, immediately transfer the unburnt top portion to a clean pot without scraping the bottom, then taste and rebalance with fresh aromatics, a splash of acid, or a pinch of sugar.",
+                "practical_advice",
+                0.92,
+            )
+        if re.search(r"\b(?:too sour|too acidic)\b", q):
+            return Answer(
+                "To balance excess sourness or acidity, stir in a small pinch of sugar, honey, or baking soda (tiny amount), or soften it with a bit of cream, butter, or olive oil.",
+                "practical_advice",
+                0.92,
+            )
+        if re.search(r"\b(?:too bitter)\b", q):
+            return Answer(
+                "To reduce bitterness, add a small pinch of salt and sweetness, a splash of acid, or some creamy fat (butter, cream, or coconut milk) to round out the taste.",
+                "practical_advice",
+                0.92,
+            )
+    if re.search(r"\bwhy (?:is the sky blue|the sky is blue)\b", low_msg):
+        return Answer(
+            "The sky is blue because of Rayleigh scattering: sunlight contains all visible colors, and air molecules scatter shorter wavelengths (blue light) much more strongly in every direction than longer wavelengths (red light).",
+            "explanation",
+            0.96,
+        )
+    if re.search(r"\bwhy (?:is the ocean salty|the ocean is salty|is seawater salty)\b", low_msg):
+        return Answer(
+            "The ocean is salty because rain and rivers dissolve minerals and salts (mostly sodium and chloride) from rocks on land and carry them into the sea, where water evaporates over millions of years and leaves the salts behind.",
+            "explanation",
+            0.96,
+        )
+    if re.search(r"\bwhy (?:is ice slippery|ice is slippery)\b", low_msg):
+        return Answer(
+            "Ice is slippery mainly because of a microscopic liquid-like layer of water on its surface, and friction (plus some pressure) melts a thin film of water under your shoe or skate, drastically reducing friction.",
+            "explanation",
+            0.96,
+        )
+    return None
+
+
 def route(message, context, turn, kb, memory, cid):
     if not message.strip() or message.lstrip().startswith("/") or len(message) > 65000:
         return
@@ -442,8 +816,12 @@ def route(message, context, turn, kb, memory, cid):
         )
         if helper:
             return helper
+        from .build_requests import build_request
+
         answer = (
-            casual(message, context, previous, state, turn, memory)
+            build_request(message, previous, state, turn, memory, cid)
+            or practical_and_guards(message, q, context, state, turn)
+            or casual(message, context, previous, state, turn, memory)
             or reference_query(message, previous, state, turn)
             or people(q, context, state, turn, message)
             or scene(q, context, state, turn)

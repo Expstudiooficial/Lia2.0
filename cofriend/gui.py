@@ -46,7 +46,7 @@ from .reactions import ALLOWED_EMOJIS, PinnedMessages, ReactionStore
 from .reasoning import Effort
 from .subagents import SubagentTeam, format_report
 
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.7.0"
 EFFORTS = list(Effort)
 
 
@@ -237,7 +237,6 @@ class LiaApp:
         toolbar = ft.Row(spacing=4, controls=[
             self.effort_control,
             tool(ft.Icons.PUBLIC, "Search the web", self._show_web_search),
-            tool(ft.Icons.TUNE, "Creative Studio", self._studio),
             tool(ft.Icons.FOLDER_OPEN, "Work with files", self._show_workbench),
             ft.PopupMenuButton(icon=ft.Icons.MORE_HORIZ, tooltip="Message actions", items=[
                 ft.PopupMenuItem(content="Regenerate answer", on_click=lambda e: self._message_action("regen")),
@@ -428,6 +427,8 @@ class LiaApp:
                      on_click=lambda e, t=text: self.page.run_task(
                          self._copy, t)),
                  pin_button]
+        from .snippet_ui import one_file, file_card
+        snippet = one_file(text) if not is_user and (not details or details[0]=="Reasoning") else None
         if not is_user:
             blocks = re.findall(r"^```[^\n]*\n(.*?)^```", text, re.M | re.S)
             if blocks:
@@ -441,7 +442,7 @@ class LiaApp:
                                 leading=ft.Icon(ft.Icons.PUBLIC if label == "Sources" else ft.Icons.PSYCHOLOGY, size=14),
                                 visual_density=ft.VisualDensity.COMPACT,
                                 on_click=lambda e: self._show_reply_details(label, body)))
-        message_body = ft.Text(text, selectable=True, size=self.settings.get("font_size",14)+1) if is_user or (details and details[0]=="Project") else ft.Markdown(
+        message_body = file_card(self,snippet) if snippet else ft.Text(text, selectable=True, size=self.settings.get("font_size",14)+1) if is_user or (details and details[0]=="Project") else ft.Markdown(
             text, selectable=True, auto_follow_links=False,
             on_tap_link=lambda e: self._open_source(e.data),
             extension_set=ft.MarkdownExtensionSet.GITHUB_FLAVORED)
@@ -793,7 +794,7 @@ class LiaApp:
             return ("Commands: /help /about /clear /new /effort [level] "
                     "/memory /history /settings /export /export-md "
                     "/import /explore <topic> /stats /dashboard /why /nci "
-                    "/image forest sunset /music house 15s /search <text> /web [--deep|--recent] <query> /sources /regen /edit <text> /branch /copy "
+                    "/search <text> /web [--deep|--recent] <query> /sources /regen /edit <text> /branch /copy "
                     "/theme [name] /lang [code] /shortcuts /quit\n"
                     "Files: /symbols /findtext query /patch file :: old :: new /savecopy token /discard /review /file <path> /summarize <path> "
                     "/outline <path> /attach <path> /attachments "
@@ -948,18 +949,6 @@ class LiaApp:
     def _prefill(self, text: str) -> None:
         self.input_field.value = text
         self.page.update()
-
-    def _studio(self, source=None):
-        if self._busy or not self._require_engine():return
-        from .studio_ui import Editor
-        editor=Editor(self)
-        if source:
-            from .projects import load
-            try: editor.pick(load(source.with_suffix(".json")))
-            except (OSError,ValueError):
-                self._snack("Could not load this project.")
-                return
-        self.page.show_dialog(editor.dialog)
 
     def _show_workbench(self):
         """Review and propose changes without sending file contents to chat."""

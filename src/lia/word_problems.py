@@ -43,6 +43,23 @@ def explain(text):
 
 
 def schedule(q, state, turn):
+    wd = re.search(
+        r"\b(?:if )?(?:today is|it is|it's)\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b[^.?]{0,60}\b(?:(?:in|after)\s+(\d{1,6})\s+days?|(\d{1,6})\s+days?\s+ago)\b",
+        q,
+    )
+    if wd:
+        days_list = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        idx = days_list.index(wd[1].capitalize())
+        if wd[2]:
+            offset = int(wd[2])
+            target = days_list[(idx + offset) % 7]
+            proof = f"{days_list[idx]} + {offset} days (mod 7 = {offset % 7}) = {target}."
+        else:
+            offset = int(wd[3])
+            target = days_list[(idx - offset) % 7]
+            proof = f"{days_list[idx]} − {offset} days (mod 7 = {offset % 7}) = {target}."
+        turn.charge()
+        return Answer(f"{target}.", "calendar", 0.97, (proof,), target)
     clocks = list(CLOCK.finditer(q))
     spans = list(DURATION.finditer(q))
     if not clocks and not spans:
@@ -59,7 +76,7 @@ def schedule(q, state, turn):
             len(spans) >= 2
             and re.search(REMAINS, q)
             and re.search(
-                r"\b(?:have|has|allow|budget|free|available|spare)\b",
+                r"\b(?:have|has|got|allow|budget|free|available|spare)\b",
                 q[: spans[0].end() + 12],
             )
         ):
@@ -119,7 +136,7 @@ def schedule(q, state, turn):
     )
     forwards = bool(
         re.search(
-            r"\b(?:when|what time|until when)\b[^?.]{0,65}\b(?:done|finished|over|finish|end|arrive|get there|reach|back|stop|ready)\w*\b",
+            r"\b(?:when|what time|until when)\b[^?.]{0,65}\b(?:done|finished|over|finish|end|arrive|get there|reach|back|stop|ready|will it be)\w*\b",
             q,
         )
     )
@@ -191,6 +208,16 @@ def quantities(q, state, turn):
         from .language import normalize
 
         plain = normalize(q)
+        sk_grp = re.fullmatch(
+            r"(?:mam|mal som|mala som) (\d+) ([a-z]+)[.,;\s]+(?:kupim|kupil som|kupila som|dostal som|dostala som) (\d+) ([a-z]+) po (\d+) ([a-z]+)[.,?\s]+kolko(?: [a-z]+){0,4}(?: spolu| dokopy| mam)?",
+            plain,
+        )
+        if sk_grp:
+            a, b, c = int(sk_grp[1]), int(sk_grp[3]), int(sk_grp[5])
+            ans = a + b * c
+            turn.language = "sk"
+            turn.charge(2)
+            return scalar(ans, state, turn, f"{a} + {b} × {c} = {ans}.", "groups", leading="Spolu máš ")
         change = r"(?:zjedol|zjedla|zjedli|minul|minula|dal|dala|stratil|stratila|predal|predala|dostal|dostala|kupil|kupila|nasiel|nasla)"
         sk = re.fullmatch(
             rf"(?:mam|mal som|mala som) (\d+) ([a-z ]{{1,26}}?)[,.; ]+({change}) som (\d+)(?: (?:z nich|ich))?[.?, ]+kolko(?: [a-z]+){{0,4}} (?:zostalo|ostalo|zostava|ostava|mam|mam teraz)",
@@ -219,6 +246,58 @@ def quantities(q, state, turn):
     plan = schedule(q, state, turn)
     if plan:
         return plan
+    # Handle "saved/has A dollars and earned B dollars per hour for C hours" OR "earn $R per hour and work H hours"
+    wage = re.search(
+        rf"\b(?:saved|has|had|starts? with)\s+([$€£]?{N})(?:\s+(?:dollars?|euros?|pounds?))?[^.?]{{0,30}}\b(?:earned|earns|made|makes)\s+([$€£]?{N})(?:\s+(?:dollars?|euros?|pounds?))?\s+(?:per|an)\s+hour\s+for\s+({N})\s+hours?",
+        q,
+    )
+    if wage:
+        base_v = F(wage[1].lstrip("$€£"))
+        rate_v = F(wage[2].lstrip("$€£"))
+        hrs_v = F(wage[3])
+        ans = base_v + rate_v * hrs_v
+        turn.charge(2)
+        return scalar(ans, state, turn, f"{fmt(base_v)} + {fmt(rate_v)} × {fmt(hrs_v)} = {fmt(ans)}.", "wage")
+    wage2 = re.search(
+        rf"\b(?:earn|earns|earned|make|makes|made|paid)\s+([$€£]?{N})(?:\s+(?:dollars?|euros?|pounds?))?\s+(?:per|an)\s+hour\b[^.?]{{0,40}}\b(?:work|works|worked)\s+(?:for\s+)?({N})\s+hours?",
+        q,
+    )
+    if wage2:
+        rate_v = F(wage2[1].lstrip("$€£"))
+        hrs_v = F(wage2[2])
+        ans = rate_v * hrs_v
+        turn.charge(1)
+        return scalar(ans, state, turn, f"{fmt(rate_v)} × {fmt(hrs_v)} = {fmt(ans)}.", "wage")
+    # Handle "Peter has 20 tickets, buys 9 more, and gets 4 as a gift."
+    add_chain = re.search(
+        rf"\b(?:has|had|starts? with)\s+(\d{{1,12}})\s+([a-z]+)[,. ]+.*?\b(?:buys?|bought|gets?|got|receives?|received|finds?|found|adds?|added)\s+(\d{{1,12}})\b",
+        q,
+    )
+    if add_chain and re.search(r"\bhow many\b", q) and not re.search(r"\b(?:each|per|of \d+|lost|gave|sold|ate|used|spent|off|discount)\b", q):
+        tail = q[add_chain.start():]
+        ops = re.findall(r"\b(has|had|starts? with|buys?|bought|gets?|got|receives?|received|finds?|found|adds?|added)\s+(\d{1,12})\b", tail)
+        if len(ops) >= 2 and len(ops) == len(re.findall(N, q)):
+            total = sum(int(n) for _, n in ops)
+            proof = " + ".join(n for _, n in ops) + f" = {total} {add_chain[2]}."
+            turn.charge(len(ops))
+            return scalar(total, state, turn, proof, "groups", add_chain[2])
+    # Handle "A bus starts with N passengers. A get off and B get on ..., then C get off ..."
+    bus_start = re.search(rf"\b(?:has|had|starts? with)\s+(\d{{1,12}})\s+([a-z]+)\b", q)
+    if bus_start and re.search(r"\bget(?:s|ting)?\s+(?:off|on)\b", q) and re.search(r"\b(?:remain|left|now|many)\b", q):
+        events = list(re.finditer(rf"(\d{{1,12}})\s+get(?:s|ting)?\s+(off|on)\b", q[bus_start.end():]))
+        if events and 1 + len(events) == len(re.findall(N, q)):
+            total = int(bus_start[1])
+            parts_p = [str(total)]
+            for ev in events:
+                v = int(ev[1])
+                if ev[2] == "on":
+                    total += v
+                    parts_p.append(f"+ {v}")
+                else:
+                    total -= v
+                    parts_p.append(f"− {v}")
+            turn.charge(len(events))
+            return scalar(total, state, turn, " ".join(parts_p) + f" = {total} {bus_start[2]}.", "balance", bus_start[2])
     if len(numbers) < 2:
         return
     vals = list(map(F, numbers))
@@ -235,7 +314,7 @@ def quantities(q, state, turn):
         ):
             return
         if re.search(
-            r"\b(?:receive\w*|earn\w*|refund\w*|give\w* me|gave me|got|income|bonus|won|sold|each|per|or|owe\w*)\b",
+            r"\b(?:receive\w*|earn\w*|refund\w*|give\w* me|gave me|income|bonus|won|sold|each|per|or|owe\w*)\b",
             q[amounts[0].end() :],
         ):
             return

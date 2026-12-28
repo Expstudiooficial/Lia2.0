@@ -38,38 +38,6 @@ jobs:
           else:
               print(f"::notice::Live keyless search provider: {result.provider}; results: {len(result.sources)}")
           PYTHON
-      - name: Render a Prism scene and Pulse soundtrack from the installed wheel
-        env:
-          LIA_MIN_THINK: '0'
-          LIA_IMAGE_DIR: ${{ runner.temp }}/prism
-          LIA_MUSIC_DIR: ${{ runner.temp }}/pulse
-        run: |
-          set -euo pipefail
-          py="$RUNNER_TEMP/lia-release/bin/python"
-          "$py" -m pip install numpy imageio-ffmpeg Pillow mido
-          "$py" -m unittest discover -s tests -p test_prism.py
-          "$py" - <<'PYTHON'
-          from lia import LiaEngine
-          engine = LiaEngine()
-          for prompt in ["/image 3d robot neon square waving seed 71", "/music house 12s about a neon robot singer luna seed 71 sing la na oh"]:
-              print(engine.respond(prompt).text)
-          PYTHON
-          "$py" -m unittest discover -s tests -p 'test_studio*.py'
-          "$py" - <<'PY'
-          from pathlib import Path
-          from lia.projects import load
-          from lia.music import render
-          p = render(load("docs/studio/lofi.json"), "dist/examples")
-          for suffix in (".mp4", ".mid"):
-              p.with_suffix(suffix).replace(Path("dist/Harbor"+suffix))
-          flight = render(load("docs/studio/flight.json"), "dist/examples")
-          flight.replace("dist/Flight.mp4")
-          PY
-          cp docs/studio/atlas.png dist/Atlas.png
-          zip -q -j dist/Studio-projects.zip docs/studio/*.json
-          mv "$LIA_IMAGE_DIR"/Prism-*.glb dist/Prism-Robot.glb
-          mv "$LIA_IMAGE_DIR"/Prism-*.png dist/Prism-Robot.png
-          mv "$LIA_MUSIC_DIR"/Pulse-*.mp4 dist/Pulse-Luna.mp4
       - name: Publish the wheel with its SHA-256 checksum
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,7 +45,7 @@ jobs:
           set -euo pipefail
           cd dist
           wheel=$(basename ./*.whl)
-          sha256sum "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Flight.mp4 Studio-projects.zip Harbor.mp4 Harbor.mid > SHA256SUMS.txt
+          sha256sum "$wheel" > SHA256SUMS.txt
           cat > "$RUNNER_TEMP/lia-notes.md" <<NOTES
           LIA is a local NTOC/PI starter engine under GPLv3. This release includes the terminal client, 383 starter templates, 1,924,123 offline reference entries and seed knowledge. Python 3.10+ is supported, with no runtime dependencies.
 
@@ -86,13 +54,9 @@ jobs:
               python -m pip install $wheel
               python -m lia
 
-          For images and music, install "$wheel[images,music]". Try /music voices or /image 3d robot neon square waving seed 71. For Kokoro vocals, run python -m lia.voice_pack on x64 Linux or Windows. Try /music bossa 16s wav singer af_heart sing follow the river. New scenes include /image islands sunset 2k and /image canyon dawn 2k.
-
-          Extract Studio-projects.zip and run \`python -m lia.projects lofi.json\` to recreate Harbor. Try /image template character/fox/crown square night seed 7. See the [guide and limitations](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/studio/README.md).
-
-          Alpha 28 improves voice follow-ups and spoken place names. It includes the Alpha 27 updates for English and Slovak conversations and offline word senses, sound patterns, place records and translations. See the [reference guide, licenses and data credits](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/REFERENCE.md). Try /why in chat. Cofriend 1.6.0 includes the full template packs and ships separately.
+          Alpha 29 removes the separate Pulse (music) and Prism (image/3D) models to focus on LIA's core NTOC/PI engine, coding, reasoning, Slovak/English chat, and LIA Voice. See the [reference guide, licenses and data credits](https://github.com/Expstudiooficial/Lia2.0/blob/$GITHUB_SHA/docs/REFERENCE.md). Cofriend 1.7.0 includes the full template packs and ships separately.
           NOTES
           tag="lia-v$LIA_RELEASE_VERSION"
-          gh release create "$tag" "$wheel" Prism-Robot.png Prism-Robot.glb Pulse-Luna.mp4 Atlas.png Flight.mp4 Studio-projects.zip Harbor.mp4 Harbor.mid SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "LIA $LIA_RELEASE_VERSION · Prism and Pulse" \
+          gh release create "$tag" "$wheel" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "LIA $LIA_RELEASE_VERSION" \
             --notes-file "$RUNNER_TEMP/lia-notes.md" --prerelease

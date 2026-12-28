@@ -406,6 +406,7 @@ class Ledger:
         )
 
     def ask(self, q):
+        q = re.sub(r"^(?:and|so|also|then|now|wait)[, ]+", "", q).strip()
         if (
             q in {"show all locations", "where is everything", "list the locations"}
             and self.edge

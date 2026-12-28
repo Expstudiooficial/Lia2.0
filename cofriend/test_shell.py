@@ -199,3 +199,53 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(code, self.a.conversation_id)
         self.assertIn("Choose a folder", ask("list project files"))
         self.assertEqual(self.shell.ensure_code().access, "ask")
+
+    def test_artifact_from_real_code_turn_and_revision(self):
+        from lia.snippet_ui import one_file, open_draft, save_as
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        self.page.run_thread = lambda fn, *args: fn(*args)
+        self.shell.select("Code")
+        self.a.effort = Effort.ULTRA_HIGH
+        owner = self.a.conversation_id
+        for message, filename in (
+            ("hi code me a cool html website", "index.html"),
+            ("code a website", "index.html"),
+            ("code me a website using python", "app.py"),
+            ("code", "app.py"),
+        ):
+            self.a.input_field.value = message
+            self.a._on_send(None)
+            self.assertIsNotNone(self.a.last_response)
+            self.assertEqual(self.a.last_response.intent, "how_to_code")
+            # Verify what was rendered as well as what the engine stored.
+            self.assertNotIn("Error:", self.a._last_bubble_text)
+            name, body, *_ = one_file(self.a._last_bubble_text)
+            self.assertEqual(name, filename)
+            self.assertIn("<!doctype html>", body)
+        self.assertIn("127.0.0.1", body)
+        self.a._snack = lambda *args: None
+        picker = AsyncMock(return_value="saved")
+        self.a.file_picker = SimpleNamespace(save_file=picker)
+        asyncio.run(save_as(self.a, name, body))
+        self.assertEqual(picker.await_args.kwargs["src_bytes"], body.encode())
+        self.assertEqual(picker.await_args.kwargs["file_name"], "app.py")
+        panel = self.shell.ensure_code()
+        base = self.root / "grant"
+        base.mkdir()
+        (base / "app.py").write_text("print(17)")
+        open_draft(self.a, owner, name, body)
+        self.assertFalse(panel.buffers)
+        panel.load(base)
+        open_draft(self.a, "stale", name, body)
+        self.assertFalse(panel.dirty())
+        open_draft(self.a, owner, name, body)
+        self.assertEqual(panel.active, "app-2.py")
+        self.assertEqual(panel.buffers[panel.active], body)
+        self.assertEqual((base / "app.py").read_text(), "print(17)")
+        self.assertFalse((base / "app-2.py").exists())
+        open_draft(self.a, owner, name, body)
+        self.assertEqual(panel.active, "app-3.py")
+        self.assertFalse((base / "app-3.py").exists())
+        self.assertIsNone(one_file("```html\nhello\n```\n```html\nsecond\n```"))

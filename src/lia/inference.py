@@ -93,9 +93,11 @@ def question(q):
     ):
         return "must", literal(m[1])
     if m := re.fullmatch(
-        r"(must|could|might|would|will|can) ((?:the )?[\w'-]+) be (.+)", q
+        r"(must|could|might|would|will|can) ((?:the )?[\w'-]+) (?:be|is) (.+)", q
     ):
         return ("must" if m[1] == "must" else "query"), literal(f"{m[2]} is {m[3]}")
+    if m := re.fullmatch(r"must (.+)", q):
+        return "must", literal(m[1])
     if m := re.fullmatch(r"(is|are|was|will|can|has) ((?:the )?[\w'-]+) (.+)", q):
         return "query", literal(f"{m[2]} {m[1]} {m[3]}")
     if m := re.fullmatch(

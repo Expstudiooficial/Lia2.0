@@ -29,11 +29,10 @@ def stage(target, full=True):
         "gui",
         "reactions",
         "workbench",
-        "studio_ui",
         "voice_ui",
         "shell_ui",
         "code_ui",
-        "sheet_ui",
+        "snippet_ui",
     ):
         shutil.copyfile(ROOT / (name + ".py"), lia / (name + ".py"))
     if full:

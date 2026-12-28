@@ -138,11 +138,119 @@ def array_count(raw, turn):
     return Answer(snippet + "\n\n" + detail, "how_to_code", 0.9, (detail,), snippet)
 
 
+def select_query(raw, turn):
+    """Compile bounded, read-only frequency, ranking and projection requests."""
+    if not re.fullmatch(r"[a-zA-Z0-9_ ,.:?-]+", raw) or "--" in raw:
+        return
+    q = re.sub(
+        r"^(?:(?:hi|hey|lia|yo|could you|can you|please|give me|write|show me|generate|a|an|in|sql|sqlite|query|to|for|that|using|the|get|find|list|show|select|return|fetch)[ ,:]+){1,16}",
+        "",
+        raw,
+        flags=re.I,
+    )
+    q = re.sub(r" (?:using|in) (?:sql|sqlite)\b", "", q, flags=re.I).strip()
+    if m := re.fullmatch(
+        rf"(?:all )?(duplicate|duplicated|repeated|unique|non-duplicate|distinct) ({IDENT})(?: values?| entries| records?)? (?:from|in|of) (?:the )?(?:table )?({IDENT})(?:,? (?:and |with |return |include |show |their |the |the number of |a |{IDENT} and ){{1,6}}counts?)?",
+        q,
+        re.I,
+    ):
+        what, column, table = m.groups()
+        what = what.lower()
+        info = "The identifier names come from your question. Check them against the table schema."
+        if column.lower() in (
+            "emails",
+            "usernames",
+            "names",
+            "addresses",
+            "ids",
+            "numbers",
+            "phones",
+            "cities",
+            "categories",
+            "products",
+            "dates",
+        ):
+            column = {
+                "addresses": "address",
+                "cities": "city",
+                "categories": "category",
+            }.get(column.lower(), column[:-1])
+            info = f"I assumed the column is called {column}. " + info
+        col, src = map(sql_name, (column, table))
+        if what == "distinct":
+            query = f"SELECT DISTINCT {col}\nFROM {src};"
+        else:
+            symbol = "=" if what in ("unique", "non-duplicate") else ">"
+            query = (
+                f"SELECT {col}, COUNT(*) AS frequency\nFROM {src}\n"
+                f"WHERE {col} IS NOT NULL\nGROUP BY {col}\nHAVING COUNT(*) {symbol} 1;"
+            )
+            info = (
+                (
+                    "This returns values that occur exactly once."
+                    if symbol == "="
+                    else "This returns values that occur more than once."
+                )
+                + " Nulls are excluded. "
+                + info
+            )
+    elif m := re.fullmatch(
+        rf"({IDENT})(?:,? and |, )({IDENT}) for (?:the )?(\d{{1,5}}) (highest|lowest|largest|smallest|biggest) ({IDENT})(?: values?| rows?| records?)? (?:in|from|of) (?:the )?(?:table )?({IDENT})",
+        q,
+        re.I,
+    ):
+        key, val, num, which, by, table = m.groups()
+        if int(num) < 1 or by.lower() != val.lower():
+            return
+        order = "DESC" if which.lower() in ("highest", "largest", "biggest") else "ASC"
+        g, v, t = map(sql_name, (key, val, table))
+        query = f"SELECT {g}, {v}\nFROM {t}\nWHERE {v} IS NOT NULL\nORDER BY {v} {order}, {g} ASC\nLIMIT {int(num)};"
+        info = f"Rows are ranked by {val}, breaking ties with {key}. Missing {val} values are excluded."
+    elif m := re.fullmatch(
+        rf"(?:the )?(top|bottom|first|last) (\d{{1,5}}) (?:rows? (?:from|in) )?({IDENT}) (?:ordered |sorted )?by ({IDENT})(?: (descending|ascending|asc|desc))?",
+        q,
+        re.I,
+    ):
+        which, num, table, col, order = m.groups()
+        if int(num) < 1:
+            return
+        desc = (
+            order.lower().startswith("desc")
+            if order
+            else which.lower() in ("top", "last")
+        )
+        query = f"SELECT *\nFROM {sql_name(table)}\nORDER BY {sql_name(col)} {'DESC' if desc else 'ASC'}\nLIMIT {int(num)};"
+        info = f"Break ties with a second ORDER BY column if {col} isn't unique."
+    elif m := re.fullmatch(
+        rf"((?:{IDENT}(?:, | and )){{0,7}}{IDENT}) (?:from|in) ({IDENT})(?: where ({IDENT}) (?:is )?(at least|at most|above|below|equal to|greater than|less than) (-?\d{{1,9}}(?:\.\d{{1,5}})?))?",
+        q,
+        re.I,
+    ):
+        cols, table, col, op, value = m.groups()
+        columns = re.split(r", | and ", cols, flags=re.I)
+        if any(
+            c.lower() in ("all", "rows", "records", "data", "values") for c in columns
+        ):
+            return
+        query = f"SELECT {', '.join(map(sql_name,columns))}\nFROM {sql_name(table)}"
+        if col:
+            symbol = {"equal to": "=", "greater than": ">", **OPS}[op.lower()]
+            query += f"\nWHERE {sql_name(col)} {symbol} {value}"
+        query += ";"
+        info = "This selects only the named columns. No database was opened."
+    else:
+        return
+    turn.charge(5)
+    turn.event("compile", "Prepared a read-only SQL statement from the named columns")
+    snippet = f"```sql\n{query}\n```"
+    return Answer(snippet + "\n\n" + info, "how_to_code", 0.9, (info,), snippet)
+
+
 def aggregate_request(message, turn):
     if len(message) > 390 or "\n" in message:
         return
     raw = " ".join(message.strip(" .!?").split())
     if re.search(r"\b(?:sqlite|sql)\b", raw, re.I):
-        return grouped(raw, turn)
+        return grouped(raw, turn) or select_query(raw, turn)
     if re.search(r"\b(?:javascript|js)\b", raw, re.I):
         return array_count(raw, turn)

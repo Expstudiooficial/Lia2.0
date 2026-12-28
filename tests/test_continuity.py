@@ -64,36 +64,6 @@ class ContinuityTests(unittest.TestCase):
         self.ask("I have 25 minutes daily")
         self.assertIn("25 minutes", self.ask("make a weekly plan"))
 
-    def test_new_scores(self):
-        from lia.music import parse, score
-        from lia.prism import cover_for
-
-        for style in ("bossa", "reggae", "cinematic"):
-            song = parse("/music " + style + " 10s wav singer auto seed 5")
-            self.assertEqual(song.style, style)
-            self.assertTrue(cover_for(song).scene)
-            self.assertTrue(any(note.kind == "singer" for note in score(song)))
-
-    @unittest.skipUnless(
-        importlib.util.find_spec("numpy") and importlib.util.find_spec("PIL"),
-        "image extra",
-    )
-    def test_landscape(self):
-        from lia.prism import plan, draw, library, soundtrack
-        from lia.projects import save, load
-
-        for scene in ("islands", "canyon"):
-            spec, _ = plan(
-                "/image " + scene + " 320x240 snow seed 91", library(), None, None
-            )
-            self.assertEqual(spec.scene, scene)
-            a = draw(spec, library())
-            self.assertEqual(a.size, (320, 240))
-            self.assertEqual(a.tobytes(), draw(spec, library()).tobytes())
-            self.assertIn("seed 91", soundtrack(spec))
-            with tempfile.TemporaryDirectory() as path:
-                self.assertEqual(load(save(spec, Path(path) / "art.png")), spec)
-
     def test_spoken_budget(self):
         self.ask("I have nine hundred dollars to spend on a PC")
         self.assertIn("$550", self.ask("the GPU costs three hundred and fifty dollars"))

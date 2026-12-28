@@ -1,10 +1,6 @@
-import importlib.util
 import unittest
-from unittest.mock import patch
-from pathlib import Path
 
 from lia.engine import LiaEngine
-from lia.music import parse, compose
 from lia.programming import run_python_safely
 
 
@@ -52,41 +48,12 @@ class Skills(unittest.TestCase):
             run = run_python_safely(code + f"\nassert summarize({rows!r}) == {{'a':{expected},'b':{1 if prompt=='count rows' else 4}}}\nassert summarize([])=={{}}")
             self.assertTrue(run.ok,run.stderr)
 
-    @patch("lia.music.render",return_value=Path.cwd()/"Pulse-example.mp4")
-    def test_layers(self, render):
-        self.ask("Make a piano song with guitar seed 42")
-        self.ask("add strings and voices")
-        self.ask("remove guitar")
-        self.assertEqual(render.call_args.args[0].parts, ("piano","strings","choir"))
-        self.ask("what is 2 + 5?")
-        self.ask("make it faster")
-        self.assertEqual(render.call_count,3)
-        self.ask("/music remix add flute")
-        self.assertEqual(render.call_args.args[0].seed,42)
-        self.assertIn("flute",render.call_args.args[0].parts)
-
-    @unittest.skipUnless(importlib.util.find_spec("numpy"), "optional media tools")
-    def test_audio(self):
-        import numpy as np
-        samples = []
-        for part in ("piano","guitar","strings","bells","flute","choir"):
-            current = compose(parse(f"/music ambient 2s seed 11 {part}"))
-            for prior in samples:
-                self.assertGreater(np.std(current.astype(float)-prior),100)
-            samples.append(current)
-
     def test_traceback(self):
         message = 'Traceback (most recent call last):\n  File "main.py", line 5\n  File "app.py", line 91\nNameError: name \'itemCount\' is not defined'
         reply = self.ask(message)
         self.assertIn("91",reply)
         self.assertIn("itemCount",reply)
         self.assertIn("enumerate",self.ask("IndexError: list index out of range"))
-
-    def test_mutes(self):
-        song = parse("/music house piano guitar choir")
-        edit = parse("remove guitar and drums", song)
-        self.assertFalse(edit.drums)
-        self.assertEqual(edit.parts, ("piano","choir"))
 
     def test_story(self):
         self.assertIn("after school", self.ask("Something strange happened after school"))

@@ -1,6 +1,27 @@
 """Static output prediction for straight-line Python over small literal values."""
 
 import ast
+import operator
+
+FUNCS = {
+    "len": len,
+    "sum": sum,
+    "sorted": sorted,
+    "max": max,
+    "min": min,
+    "abs": abs,
+    "all": all,
+    "any": any,
+    "str": str,
+}
+ARITH = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+}
 
 
 def predict(source, turn):
@@ -10,6 +31,14 @@ def predict(source, turn):
     printed = []
 
     def value(node):
+        result = interpret(node)
+        if type(result) is int and result.bit_length() > 1024:
+            raise ValueError
+        if type(result) in (str, list, tuple) and len(str(result)) > 2200:
+            raise ValueError
+        return result
+
+    def interpret(node):
         turn.charge()
         if isinstance(node, ast.Constant) and type(node.value) in (
             str,
@@ -48,14 +77,25 @@ def predict(source, turn):
             seq, index = value(node.value), value(node.slice)
             if type(seq) in (list, str, tuple) and type(index) in (int, slice):
                 return seq[index]
+        if isinstance(node, ast.BinOp) and type(node.op) in ARITH:
+            left, right = value(node.left), value(node.right)
+            if type(left) in (int, float) and type(right) in (int, float):
+                return ARITH[type(node.op)](left, right)
+            if type(left) == type(right) == str and isinstance(node.op, ast.Add):
+                return left + right
+            raise ValueError
         if (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
-            and node.func.id == "len"
+            and node.func.id in FUNCS
             and len(node.args) == 1
             and not node.keywords
         ):
-            return len(value(node.args[0]))
+            arg = value(node.args[0])
+            if node.func.id == "sorted" and len(arg) > 128:
+                raise ValueError
+            # Pure single-argument operations over already-resolved built-in data.
+            return FUNCS[node.func.id](arg)
         raise ValueError
 
     try:
@@ -69,7 +109,7 @@ def predict(source, turn):
                 and isinstance(line.targets[0], ast.Name)
             ):
                 key = line.targets[0].id
-                if key in {"len", "print"}:
+                if key in FUNCS or key == "print":
                     return
                 bindings[key] = value(line.value)
             elif isinstance(line, ast.Expr) and isinstance(line.value, ast.Call):
@@ -91,7 +131,7 @@ def predict(source, turn):
         TypeError,
         KeyError,
         IndexError,
-        OverflowError,
+        ArithmeticError,
         RecursionError,
         SyntaxError,
     ):

@@ -74,6 +74,10 @@ def run_python_safely(code: str, timeout: float = 5.0) -> RunResult:
         script = Path(tmp) / "snippet.py"
         script.write_text(code, encoding="utf-8")
         env = {"PATH": os.environ.get("PATH", ""), "PYTHONNOUSERSITE": "1"}
+        if os.name == "nt":
+            for key in ("SYSTEMROOT", "WINDIR"):
+                if os.environ.get(key):
+                    env[key] = os.environ[key]
         try:
             proc = subprocess.run(
                 [sys.executable, "-I", str(script)],

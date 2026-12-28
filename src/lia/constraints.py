@@ -388,10 +388,12 @@ def schedule(names, conditions, turn, qualifier=""):
 def ordering(q, prior, state, turn):
     if len(q) > 4000:
         return
-    if re.search(
-        r"\bwho (?:finished|arrived|came|went|started|goes|comes|was|is) (?:first|last)$",
+    ask_edge = None
+    if m_edge := re.search(
+        r"\bwho (?:finished|arrived|came|went|started|goes|comes|was|is) (first|last)$",
         q,
     ):
+        ask_edge = m_edge[1]
         q = re.sub(
             r"\b(?:finished|arrived|came|went|started) (?=(?:before|after) )", "", q
         )
@@ -477,6 +479,12 @@ def ordering(q, prior, state, turn):
     ans = schedule(names, conditions, turn)
     if ans and ans.intent == "order":
         state["order"] = {"names": names, "conditions": conditions}
+        order_items = [part.strip() for part in (ans.value or "").split("→") if part.strip()]
+        if order_items:
+            if ask_edge == "first" or re.search(r"\b(?:who|which)\b[^.?]{0,40}\bfirst\b", q):
+                ans = Answer(f"{order_items[0]} is first. {ans.text}", "order", ans.score, ans.evidence, order_items[0])
+            elif ask_edge == "last" or re.search(r"\b(?:who|which)\b[^.?]{0,40}\blast\b", q):
+                ans = Answer(f"{order_items[-1]} is last. {ans.text}", "order", ans.score, ans.evidence, order_items[-1])
     elif old:
         state["order"] = old
     return ans

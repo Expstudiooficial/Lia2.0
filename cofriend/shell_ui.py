@@ -295,12 +295,13 @@ class Shell:
         a.send_button.icon_color = C.ON_PRIMARY
         a.send_button.icon = I.ARROW_UPWARD
         a.attach_button.icon = I.ADD_CIRCLE_OUTLINE
+        anim_on = a.settings.get("animations", True)
         self.effort_bar = ft.Container(
             content=ft.Column(
                 [
                     ft.Row(
                         [
-                            ft.Icon(I.AUTO_AWESOME, size=12, color="#459EFF"),
+                            ft.Icon(I.AUTO_AWESOME, size=13, color="#5CAEFF"),
                             a.effort_caption,
                         ],
                         alignment=ft.MainAxisAlignment.CENTER,
@@ -308,16 +309,26 @@ class Shell:
                     ),
                     ft.Row([a.effort_control], spacing=0),
                 ],
-                spacing=0,
+                spacing=2,
                 tight=True,
             ),
-            width=210,
+            width=220,
+            padding=ft.Padding.symmetric(horizontal=10, vertical=5),
+            border_radius=16,
+            bgcolor=C.SURFACE_CONTAINER_HIGH,
+            border=ft.Border.all(1, "#2A5CAEFF"),
+            animate=ft.Animation(220, ft.AnimationCurve.EASE_OUT_CUBIC) if anim_on else None,
+            animate_opacity=ft.Animation(180, ft.AnimationCurve.EASE_OUT) if anim_on else None,
+            tooltip="Drag to tune LIA reasoning effort and thinking depth",
             theme=ft.Theme(
                 slider_theme=ft.SliderTheme(
-                    track_height=14,
-                    active_tick_mark_color="#8FC9FF",
+                    track_height=10,
+                    active_track_color="#459EFF",
+                    active_tick_mark_color="#B7DCFF",
                     inactive_tick_mark_color=C.ON_SURFACE_VARIANT,
                     inactive_track_color=C.SURFACE_CONTAINER_HIGHEST,
+                    thumb_color="#FFFFFF",
+                    overlay_color="#33459EFF",
                 )
             ),
         )
@@ -677,6 +688,7 @@ class Shell:
         glyph, title, heading, hint, labels, commands = MODES[mode]
         self.model.value = title
         self.model.color = tint
+        anim_on = a.settings.get("animations", True)
         self.nav.controls = [
             ft.Container(
                 content=ft.Row(
@@ -689,6 +701,7 @@ class Shell:
                         ft.Text(
                             "Cofriend Code" if k == "Code" else k,
                             size=14,
+                            color=tint if k == mode else None,
                             weight=(
                                 ft.FontWeight.W_600
                                 if k == mode
@@ -700,24 +713,33 @@ class Shell:
                 ),
                 padding=ft.Padding.symmetric(horizontal=14, vertical=10),
                 border_radius=20,
-                bgcolor=C.with_opacity(0.13, tint) if k == mode else None,
+                bgcolor=C.with_opacity(0.14, tint) if k == mode else None,
+                border=(
+                    ft.Border.all(1, C.with_opacity(0.32, tint))
+                    if k == mode
+                    else ft.Border.all(1, C.TRANSPARENT)
+                ),
+                scale=1.02 if k == mode else 1.0,
                 animate=(
-                    ft.Animation(155, ft.AnimationCurve.EASE_OUT)
-                    if a.settings.get("animations", True)
+                    ft.Animation(210, ft.AnimationCurve.EASE_OUT_CUBIC)
+                    if anim_on
+                    else None
+                ),
+                animate_scale=(
+                    ft.Animation(180, ft.AnimationCurve.EASE_OUT_CUBIC)
+                    if anim_on
                     else None
                 ),
                 ink=True,
                 on_click=lambda e, m=k: self.select(m),
             )
-            for k in ("Chat", "Image", "Music", "Voice", "Code")
+            for k in ("Chat", "Voice", "Code")
             for v in (MODES[k],)
         ]
         self.nav.controls.insert(-1, ft.Divider(height=15, color=C.OUTLINE_VARIANT))
         a.input_field.hint_text = hint
         action = {
             "Chat": (I.SEARCH, "Search", a._show_search),
-            "Image": (I.TUNE, "Image Studio", a._studio),
-            "Music": (I.PIANO, "Music Studio", a._studio),
             "Code": (
                 I.CODE_ROUNDED,
                 "Toggle code editor",
@@ -968,66 +990,11 @@ class Shell:
             self.page.update()
 
     def route(self, text):
-        if text.startswith("/") or self.mode not in ("Image", "Music"):
-            return text
-        if re.match(
-            r"(?i)^(?:make (?:it|the|this)|set |edit |move |undo|redo|change |add |remove |replace |regenerate |increase |decrease |extend |solo |mute |transpose |rotate |resize |export |animate |show |keep |turn |use |sing |what |how )",
-            text,
-        ):
-            return text
-        return ("/image " if self.mode == "Image" else "/music ") + text
+        return text
 
 
 def preview(app, text):
-    """Only preview files produced inside our own local output folders."""
-    uri = re.search(r"\[(?:Open PNG|Cover PNG)\]\((file:[^)]+)\)", text)
-    if not uri:
-        return
-    f = Path(url2pathname(urlparse(uri[1]).path)).resolve()
-    for prefix, kind, dirname in (
-        ("Prism", "IMAGE", "Pictures"),
-        ("Pulse", "MUSIC", "Music"),
-    ):
-        folder = (
-            Path(os.getenv("LIA_" + kind + "_DIR") or Path.home() / dirname / "LIA")
-            .expanduser()
-            .resolve()
-        )
-        if f.parent != folder or not f.match(prefix + "-*.png") or not f.is_file():
-            continue
-        from io import BytesIO
-
-        try:
-            from PIL import Image
-
-            with Image.open(f) as im:
-                if im.width * im.height > 4200000:
-                    return
-                im.thumbnail((810, 495))
-                buf = BytesIO()
-                im.save(buf, "PNG")
-        except (OSError, ValueError, ImportError):
-            return
-        picture = ft.Container(
-            content=ft.Image(src=buf.getvalue(), fit=ft.BoxFit.CONTAIN),
-            border_radius=16,
-            clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-            on_click=lambda e: app._open_source(uri[1]),
-            tooltip=(
-                "Open full-size cover" if kind == "MUSIC" else "Open full-size image"
-            ),
-        )
-
-        children = [picture]
-        audio = f.with_suffix(".wav")
-        if kind == "MUSIC" and audio.is_file() and audio.resolve().parent == folder:
-            children.extend(player(app, audio))
-        children.append(
-            ft.TextButton(
-                icon=I.TUNE, content="Edit in Studio", on_click=lambda e: app._studio(f)
-            )
-        )
-        return ft.Column(children, spacing=4)
+    return None
 
 
 def player(app, path):
