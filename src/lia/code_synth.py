@@ -414,13 +414,15 @@ def _synth_pipeline(raw: str, lang: str) -> tuple[str, str, str] | None:
     if not m:
         return None
     name = m.group(1)
+    if name.lower() in {"to", "that", "for", "which", "in", "of", "the", "a", "an", "with", "on", "is", "it", "my"}:
+        return None
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or keyword.iskeyword(name) or name in _JS_RESERVED:
         name = _clean_ident(name, "pipeline")
     param = m.group(2) or "items"
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", param) or keyword.iskeyword(param) or param in _JS_RESERVED:
         param = "items"
     steps = _parse_pipeline_steps(m.group(3))
-    if not steps:
+    if not steps or (not m.group(2) and len(steps) < 2):
         return None
 
     if lang == "python":
