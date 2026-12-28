@@ -587,6 +587,96 @@ func main() {
 }""",
             "Minimal Go starter. Run with `go run main.go`.",
         ),
+        "palindrome": (
+            """package main
+
+import (
+	"fmt"
+	"unicode"
+)
+
+func isPalindrome(s string) bool {
+	var runes []rune
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			runes = append(runes, unicode.ToLower(r))
+		}
+	}
+	for i, j := 0, len(runes)-1; i < j; i, j = i+1, j-1 {
+		if runes[i] != runes[j] {
+			return false
+		}
+	}
+	return true
+}
+
+func main() {
+	fmt.Println(isPalindrome("Racecar"))
+}""",
+            "Unicode-aware palindrome check in Go.",
+        ),
+        "cli": (
+            """package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	name := "world"
+	if len(os.Args) > 1 {
+		name = os.Args[1]
+	}
+	fmt.Printf("Hello, %s!\\n", name)
+}""",
+            "Reads a CLI argument with `os.Args` in Go.",
+        ),
+        "file": (
+            """package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "Usage: go run main.go <file>")
+		os.Exit(1)
+	}
+	f, err := os.Open(os.Args[1])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer f.Close()
+	count := 0
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		count++
+	}
+	fmt.Printf("%d lines\\n", count)
+}""",
+            "Counts lines in a file using `bufio.Scanner` in Go.",
+        ),
+        "struct": (
+            """package main
+
+import "fmt"
+
+type Player struct {
+	Name  string
+	Score int
+}
+
+func main() {
+	p := Player{Name: "Alex", Score: 100}
+	fmt.Printf("%+v\\n", p)
+}""",
+            "Basic Go `struct` example.",
+        ),
     },
     "typescript": {
         "prime": (
@@ -637,6 +727,39 @@ console.log(Array.from({ length: 10 }, (_, i) => fibonacci(i)));""",
 
 console.log(greet("TypeScript"));""",
             "Minimal typed TypeScript starter.",
+        ),
+        "palindrome": (
+            """export function isPalindrome(s: string): boolean {
+  const clean = s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return clean === Array.from(clean).reverse().join("");
+}
+
+console.log(isPalindrome("Racecar"));""",
+            "Case-insensitive palindrome check in TypeScript.",
+        ),
+        "cli": (
+            """const name = process.argv[2] ?? "world";
+console.log(`Hello, ${name}!`);""",
+            "Reads a positional CLI argument via `process.argv`.",
+        ),
+        "file": (
+            """import { readFileSync } from "node:fs";
+
+const file = process.argv[2];
+if (!file) throw new Error("Usage: node main.js <file>");
+const lines = readFileSync(file, "utf8").split(/\\r?\\n/).length;
+console.log(`${lines} lines`);""",
+            "Counts lines in a UTF-8 file using `node:fs`.",
+        ),
+        "struct": (
+            """export interface Player {
+  name: string;
+  score: number;
+}
+
+const player: Player = { name: "Alex", score: 100 };
+console.log(player);""",
+            "Typed `interface` record in TypeScript.",
         ),
     },
 }

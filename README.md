@@ -4,7 +4,11 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.32](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.32) · [Cofriend 1.10.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.33](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.33) · [Cofriend 1.11.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 33 and Cofriend 1.11.0
+
+Alpha 33 / Cofriend 1.11.0 fixes the **HTML UI routing gap** (`ui`, `card`, `sidebar`, `navigation`, `kanban`, `board`, `player`, `modal`, `accordion`, `carousel`, `tabs`), expands **Python & JavaScript utilities** (`is_balanced`, `fibonacci`, `aggregate_csv_column`, `markdown_to_html`, `memoize`, `chunk`, `arrayDifference`, `curry`, `sleep`, `createStore`), and brings **Go & TypeScript parity** across all `systems_code.py` topics (`palindrome`, `cli`, `file`, `struct`).
 
 ## Alpha 32 and Cofriend 1.10.0
 

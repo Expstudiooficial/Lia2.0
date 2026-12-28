@@ -491,6 +491,58 @@ def summarize_logs(lines):
         return True''', "Prefix tree supporting O(len) insert and prefix search."),
         (r"\bmatrix transpose\b|\btranspose\b", "matrix_transpose", '''def transpose(matrix):
     return [list(row) for row in zip(*matrix)]''', "Transposes a 2D list of rows into columns."),
+        (r"\bbalanced (?:parenthes|bracket)|\bparenthes\w* checker", "is_balanced", '''def is_balanced(text):
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    for ch in text:
+        if ch in pairs.values():
+            stack.append(ch)
+        elif ch in pairs:
+            if not stack or stack.pop() != pairs[ch]:
+                return False
+    return not stack''', "Checks balanced `()`, `[]`, and `{}` delimiters using a stack."),
+        (r"\bfibonacci\b", "fibonacci", '''def fibonacci(n):
+    a, b = 0, 1
+    out = []
+    for _ in range(max(0, int(n))):
+        out.append(a)
+        a, b = b, a + b
+    return out''', "Generates the first `n` Fibonacci numbers iteratively."),
+        (r"\bcsv\b.*\baggregat|\baggregat\w*.*\bcsv\b", "aggregate_csv_column", '''import csv
+from collections import defaultdict
+
+def aggregate_csv_column(path, group_col, value_col):
+    totals = defaultdict(float)
+    with open(path, newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            totals[row[group_col]] += float(row[value_col])
+    return dict(totals)''', "Sums a numeric CSV column grouped by another column name."),
+        (r"\bmarkdown to html\b|\bmd to html\b", "markdown_to_html", '''import html
+import re
+
+def markdown_to_html(text):
+    lines = []
+    for raw in text.splitlines():
+        esc = html.escape(raw)
+        if esc.startswith("### "):
+            lines.append(f"<h3>{esc[4:]}</h3>")
+        elif esc.startswith("## "):
+            lines.append(f"<h2>{esc[3:]}</h2>")
+        elif esc.startswith("# "):
+            lines.append(f"<h1>{esc[2:]}</h1>")
+        else:
+            esc = re.sub(r"\\*\\*(.+?)\\*\\*", r"<strong>\\1</strong>", esc)
+            lines.append(f"<p>{esc}</p>" if esc.strip() else "")
+    return "\\n".join(line for line in lines if line)''', "Converts basic Markdown headings and bold text to HTML safely."),
+        (r"\bmemoiz|\blru cache\b", "memoize", '''from functools import lru_cache
+
+@lru_cache(maxsize=128)
+def cached_compute(x):
+    return x * x''', "Caches recent function results with `functools.lru_cache`."),
+        (r"\bchunk\b|\bbatch\b", "chunk_list", '''def chunk(items, size):
+    if size <= 0:
+        raise ValueError("size must be positive")
+    return [items[i:i + size] for i in range(0, len(items), size)]''', "Splits a sequence into fixed-size chunks."),
     ]
     js_map = [
         (r"\bdebounce\b", "debounce", '''function debounce(fn, delay = 300) {
@@ -588,6 +640,43 @@ def summarize_logs(lines):
     return x % 15 === 0 ? "FizzBuzz" : x % 3 === 0 ? "Fizz" : x % 5 === 0 ? "Buzz" : String(x);
   });
 }''', "Returns FizzBuzz values from 1 to n."),
+        (r"\barray difference\b|\bdifference\b", "arrayDifference", '''function arrayDifference(a, b) {
+  const excluded = new Set(b);
+  return a.filter(item => !excluded.has(item));
+}''', "Returns items in `a` that do not appear in `b` using a `Set`."),
+        (r"\bcurry\b", "curry", '''function curry(fn) {
+  return function curried(...args) {
+    return args.length >= fn.length
+      ? fn(...args)
+      : (...more) => curried(...args, ...more);
+  };
+}''', "Converts a fixed-arity function into a curried form."),
+        (r"\bsleep\b|\bdelay\b", "sleep", '''function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}''', "Returns a Promise that resolves after `ms` milliseconds."),
+        (r"\bstate store\b|\bmini store\b", "createStore", '''function createStore(initial) {
+  let state = initial;
+  const listeners = new Set();
+  return {
+    get: () => state,
+    set: next => { state = next; listeners.forEach(fn => fn(state)); },
+    subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+}''', "Tiny observable state store with `get`, `set`, and `subscribe`."),
+        (r"\bmemoiz", "memoize", '''function memoize(fn) {
+  const cache = new Map();
+  return (...args) => {
+    const key = JSON.stringify(args);
+    if (!cache.has(key)) cache.set(key, fn(...args));
+    return cache.get(key);
+  };
+}''', "Caches function calls by serialized arguments in a `Map`."),
+        (r"\bchunk\b|\bbatch\b", "chunk", '''function chunk(items, size) {
+  if (size <= 0) throw new RangeError("size must be positive");
+  const out = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}''', "Splits an array into fixed-size chunks."),
     ]
     table = py_map if lang == "python" else js_map
     for pat, name, code, detail in table:

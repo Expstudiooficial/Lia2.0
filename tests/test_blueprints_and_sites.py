@@ -250,7 +250,11 @@ class BlueprintAndSiteTests(unittest.TestCase):
             ("show a struct example in rust", "```rust"),
             ("write a cli example in rust", "```rust"),
             ("make an http server in go", "```go"),
+            ("write a palindrome checker in go", "```go"),
+            ("show a struct in go", "```go"),
             ("write binary search in typescript", "```ts"),
+            ("write a palindrome checker in typescript", "```ts"),
+            ("write a cli example in typescript", "```ts"),
         ):
             with self.subTest(prompt=prompt):
                 ans = generate_systems(prompt, prompt, {}, Turn(Effort.AUTO))
@@ -264,6 +268,25 @@ class BlueprintAndSiteTests(unittest.TestCase):
         bp_cpp = match_blueprint("create a c++ project")
         self.assertIsNotNone(bp_cpp)
         self.assertEqual([n for n, _ in bp_cpp.files], ["main.cpp", "Makefile", "README.md"])
+
+    def test_extra_python_js_utilities(self):
+        from lia.small_programs import extra_program
+
+        py_ans = extra_program("balanced parentheses checker", "python", {}, Turn(Effort.AUTO))
+        self.assertIsNotNone(py_ans)
+        self.assertIn("def is_balanced", py_ans.text)
+
+        js_ans = extra_program("array difference helper", "javascript", {}, Turn(Effort.AUTO))
+        self.assertIsNotNone(js_ans)
+        self.assertIn("function arrayDifference", js_ans.text)
+
+        js_sleep = extra_program("sleep async helper", "javascript", {}, Turn(Effort.AUTO))
+        self.assertIsNotNone(js_sleep)
+        self.assertIn("function sleep", js_sleep.text)
+
+        js_curry = extra_program("curry function", "javascript", {}, Turn(Effort.AUTO))
+        self.assertIsNotNone(js_curry)
+        self.assertIn("function curry", js_curry.text)
 
 
 if __name__ == "__main__":
