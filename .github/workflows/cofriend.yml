@@ -27,6 +27,19 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Read Cofriend version
+        id: ver
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, pathlib, re
+          text = pathlib.Path("cofriend/pyproject.toml").read_text(encoding="utf-8")
+          ver = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text).group(1)
+          num = re.search(r'(?m)^build_number\s*=\s*(\d+)', text).group(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={ver}\nbuild_number={num}\n")
+          print(f"Cofriend {ver} (build {num})")
+          PY
       - name: Assemble verified Cofriend source
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         run: python cofriend/stage.py
@@ -42,8 +55,8 @@ jobs:
           working-directory: build/native
           target: ${{ matrix.target }}
           runner-python-version: '3.12'
-          build-number: 13
-          build-version: 1.7.0
+          build-number: ${{ steps.ver.outputs.build_number }}
+          build-version: ${{ steps.ver.outputs.version }}
           output-directory: build/app
       - name: Verify the Android package
         if: matrix.target == 'apk' && inputs.platform != 'windows'
@@ -56,7 +69,7 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               if "AndroidManifest.xml" not in z.namelist() or z.testzip():
                   raise SystemExit("Corrupt APK")
-          shutil.copyfile(apk,"downloads/cofriend-1.7.0-android.apk")
+          shutil.copyfile(apk,"downloads/cofriend-${{ steps.ver.outputs.version }}-android.apk")
           PY
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$signer" verify --print-certs downloads/*.apk
@@ -83,7 +96,7 @@ jobs:
             if (!$app.HasExited) { Stop-Process -Id $app.Id }
           }
           New-Item -ItemType Directory downloads
-          Compress-Archive -Path "build/native/build/app/*" -DestinationPath downloads/cofriend-1.7.0-windows.zip
+          Compress-Archive -Path "build/native/build/app/*" -DestinationPath "downloads/cofriend-${{ steps.ver.outputs.version }}-windows.zip"
       - uses: actions/upload-artifact@v7
         if: inputs.platform == 'both' || inputs.platform == matrix.platform
         with:
