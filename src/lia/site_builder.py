@@ -7,7 +7,7 @@ from .deliberation import Answer
 from .site_pages import build, COLORS
 from .site_widgets import WIDGETS
 
-SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal)"
+SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal|todo app|notes app|music player|weather|profile|checkout|countdown|pricing table|contact form|login form|signup form|app)"
 ACTIONS = r"(?:code|write|make|build|put together|design|develop|create|generate|give|show|gimme|implement|program|draft|craft|spin up|napis|urob|sprav|vytvor|nakoduj|naprogramuj)"
 SECTIONS = {
     "wordcount": r"(?:word|character) (?:counter|count)",
@@ -262,7 +262,7 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
     )
     action = bool(
         re.search(
-            r"^(?:(?:we |i |i'd |i would |lets |let's |wanna |want to |need to |want |need |like to |like |help me |to |you |a |an |some |could |can |(?:can|could|would) (?:you|we|ya) |please |me |now |just |quickly |also |then |actually |ok |really |would like |love to |zvladnes |chcem |mi ){0,10})"
+            r"^(?:(?:we |i |i'd |i would |im |i'm |gonna |lets |let's |wanna |want to |need to |want |need |like to |like |help me |to |you |a |an |some |could |can |(?:can|could|would) (?:you|we|u|ya) |give me |please |pls |plz |bro |yo |hey |hi |me |now |just |quick |quickly |fast |also |then |actually |ok |really |would like |love to |zvladnes |chcem |mi ){0,12})"
             + ACTIONS
             + r"\b",
             q,
@@ -279,7 +279,7 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
     )
     terse = bool(
         re.fullmatch(
-            r"(?:a |an |my |one |simple |basic |responsive |static |cool |new |nice |dark |html |python |portfolio |business |awesome |js |personal |modern |clean |please |some |the ){0,7}"
+            r"(?:a |an |my |one |simple |basic |responsive |static |cool |new |nice |dark |html |python |portfolio |business |awesome |js |personal |modern |clean |please |some |the |animated |mobile-friendly |interactive |minimal |neon |glass |gradient |todo |notes |weather |music |product |contact |login |signup |faq |pricing |profile ){0,8}"
             + SITE
             + r"(?: (?:in|with|for|using|about) .+)?",
             q,

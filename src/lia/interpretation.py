@@ -673,7 +673,7 @@ def practical_and_guards(message, q, context, state, turn):
 
     # 3f. Honest unknown guard for uncountable/exact global real-time counts.
     if re.search(
-        r"\b(?:exact (?:number|count) of|how many)\b.*\b(?:hairs on (?:every|all) human|ants alive|grains of sand|drops of water|stars in the (?:entire )?universe|leaves on (?:every|all) tree|blades of grass|snowflakes|atoms in|birds alive|fish in the ocean|insects alive|trees on earth|molecules in)\b",
+        r"\b(?:exact (?:number|count) of|how many)\b.*\b(?:hairs|ants|grains|drops|raindrops|bubbles|pebbles|stars|leaves|blades of grass|snowflakes|atoms|molecules|birds|fish|insects|trees|cells|clouds|waves|sand|ocean|atlantic|pacific|indian|arctic|universe|alive right now|that fell last)\b",
         low_msg,
     ):
         return Answer(

@@ -67,7 +67,7 @@ SPELLING = {
 SPELL_PATTERN = re.compile(r"\b(?:" + "|".join(map(re.escape, SPELLING)) + r")\b")
 DENY = r"\b(?:do not|don't|never|not asking you to|no need to|don t) (?:write|make|build|code|generate|give|send|design|develop|create)|\b(?:no (?:more )?code|without (?:writing )?(?:any )?code|no (?:code|coding) (?:yet|please)|explain only)\b"
 HINT = re.compile(
-    r"\b(?:html5?|js|javascript|css|flask|python|py|code|kod|coding|program(?:ming)?|web(?:\s*(?:site|page|app))?|site|page|home ?page|landing ?page|portfolio|blog|dashboard|form|navbar|hero|gallery|faq|resume|quiz|flashcards|stopwatch|timer|tracker|converter|picker|login|signup|menu|pricing|webovu?|webstranku|stranku|sql(?:ite)?|function|nodejs|node\.js|php|rust|java|ruby|csharp|typescript|api|loop|a script|script|database|server|debounce|throttle|clone|shuffle|flatten|emitter|slugify|fizzbuzz|cipher|roman|anagram|scraper|organizer|parser|sort|binary search|fortnite|battle ?royale|arena|shooter|snake|cpp|golang|ui|card|sidebar|navigation|kanban|board|player|modal|accordion|carousel|tabs|testimonials|product)\b|\bc\+\+|\bc(?=\s+(?:code|program|function|script|starter))"
+    r"\b(?:html5?|js|javascript|css|flask|python|py|code|kod|kodit|programovanie|naprogramuj|coding|program(?:ming)?|web(?:\s*(?:site|page|app))?|site|page|home ?page|landing ?page|portfolio|blog|dashboard|form|navbar|hero|gallery|faq|resume|quiz|flashcards|stopwatch|timer|tracker|converter|picker|login|signup|menu|pricing|webovu?|webstranku|stranku|sql(?:ite)?|function|nodejs|node\.js|php|rust|java|ruby|csharp|typescript|api|loop|a script|script|database|server|debounce|throttle|clone|shuffle|flatten|emitter|slugify|fizzbuzz|cipher|roman|anagram|scraper|organizer|parser|sort|binary search|fortnite|battle ?royale|arena|shooter|snake|cpp|golang|ui|card|sidebar|navigation|kanban|board|player|modal|accordion|carousel|tabs|testimonials|product|todo app|notes app|weather|music player|profile|checkout|countdown|build something|create something|make something)\b|\bc\+\+|\bc(?=\s+(?:code|program|function|script|starter))"
 )
 
 
@@ -153,7 +153,7 @@ def build_request(raw, prior, state, turn, memory, cid):
         # The user invited a choice. Leave it to the interactive activity path.
         return
     if re.fullmatch(
-        r"(?:(?:i |we |let's |lets |gonna |wanna |want to |going to )?(?:code|kod|coding|write code|code please|program|help me (?:with )?(?:code|coding)|code (?:me )?(?:some|something|smth)|programming|code mode|start coding|do some coding|need code|give me code|create something|build me something|make me something|naprogramuj nieco|urob mi kod|chcem kodit|podme kodit))",
+        r"(?:(?:i |we |let's |lets |gonna |wanna |want to |going to |ready to |time to |need to )?(?:code|kod|coding|coding time|coding session|write code|code please|program|programovanie|start programming|new code|code idea|help me (?:with )?(?:code|coding)|code (?:me )?(?:some|something|smth)|programming|code mode|start coding|do some coding|need code|give me code|create something|build something|make something|build me something|make me something|naprogramuj nieco|urob mi kod|chcem kodit|podme (?:kodit|programovat)))",
         normalize(q),
     ):
         if not in_code and (prior.get("activity") or prior.get("activity_choice")):
