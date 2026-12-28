@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from html import escape
 import json
+import re
 from .site_art import illustration
 from .site_widgets import WIDGETS, render_widget
 
@@ -262,6 +263,14 @@ article:nth-child(3) .art { background:color-mix(in srgb,var(--accent),var(--ink
 article span { display:block; margin-bottom:8px; font-size:.85rem }
 article button { margin-top:18px }
 ul { padding-left:0 }
+.filter { width:min(360px,100%); margin-bottom:20px }
+.status { display:inline-block; font-size:.95rem; margin-left:10px; opacity:.85 }
+.arena { display:grid; gap:12px }
+.arena canvas { width:100%; height:auto; border-radius:16px; border:1px solid color-mix(in srgb,var(--ink) 28%,transparent); background:#2b4a36; cursor:crosshair }
+.hud { display:flex; align-items:center; gap:12px; flex-wrap:wrap; font:600 .9rem ui-monospace,monospace }
+dialog { max-width:min(480px,92vw); width:100%; border:1px solid color-mix(in srgb,var(--ink) 28%,transparent); border-radius:20px; padding:26px; background:var(--paper); color:var(--ink) }
+dialog::backdrop { background:rgba(0,0,0,.55) }
+dialog button { margin-top:20px }
 @media (max-width:740px) {
   header { gap:16px; padding:18px 0 }
   .hero { display:flex; flex-direction:column; gap:32px; align-items:stretch }
@@ -273,6 +282,111 @@ ul { padding-left:0 }
   html { scroll-behavior:auto }
   button:hover,.action:hover { transform:none }
 }"""
+
+
+_ALWAYS_KEEP_TAGS = {
+    "html",
+    "body",
+    "header",
+    "main",
+    "footer",
+    "nav",
+    "a",
+    "section",
+}
+_ALWAYS_KEEP_SELS = {":root", ":root.dark", "*", ":focus-visible"}
+_TAG_RE = re.compile(r"<([a-zA-Z][a-zA-Z0-9-]*)\b")
+_CLASS_ATTR_RE = re.compile(r'\bclass\s*=\s*"([^"]*)"')
+_ID_ATTR_RE = re.compile(r'\bid\s*=\s*"([^"]*)"')
+_JS_TAG_RE = re.compile(r"""createElement\(\s*["']([a-zA-Z][a-zA-Z0-9-]*)["']\s*\)""")
+_JS_CLASS_RE = re.compile(
+    r"""(?:className\s*=\s*["']([^"']+)["']|classList\.(?:add|toggle|remove|contains)\(\s*["']([^"']+)["'])"""
+)
+_JS_QUERY_RE = re.compile(r"""querySelector(?:All)?\(\s*["']([^"']+)["']\s*\)""")
+
+
+def _collect_usage(html_body: str, script_text: str = ""):
+    tags = {m.lower() for m in _TAG_RE.findall(html_body)}
+    classes = set()
+    for val in _CLASS_ATTR_RE.findall(html_body):
+        classes.update(tok for tok in val.split() if tok)
+    ids = set(_ID_ATTR_RE.findall(html_body))
+    if script_text:
+        tags.update(m.lower() for m in _JS_TAG_RE.findall(script_text))
+        for a, b in _JS_CLASS_RE.findall(script_text):
+            if a:
+                classes.update(tok for tok in a.split() if tok)
+            if b:
+                classes.add(b)
+        for sel in _JS_QUERY_RE.findall(script_text):
+            classes.update(re.findall(r"\.([a-zA-Z_-][a-zA-Z0-9_-]*)", sel))
+            ids.update(re.findall(r"#([a-zA-Z_-][a-zA-Z0-9_-]*)", sel))
+    tags.update(_ALWAYS_KEEP_TAGS)
+    return tags, classes, ids
+
+
+def _selector_used(selector: str, tags, classes, ids) -> bool:
+    sel = selector.strip()
+    if not sel:
+        return False
+    if sel in _ALWAYS_KEEP_SELS:
+        return True
+    # Strip attribute selectors and pseudo-elements/classes for token inspection.
+    cleaned = re.sub(r"\[[^\]]*\]", "", sel)
+    cleaned = re.sub(r"::?[a-zA-Z-]+(?:\([^)]*\))?", "", cleaned)
+    for cls in re.findall(r"\.([a-zA-Z_-][a-zA-Z0-9_-]*)", cleaned):
+        if cls not in classes:
+            return False
+    for id_name in re.findall(r"#([a-zA-Z_-][a-zA-Z0-9_-]*)", cleaned):
+        if id_name not in ids:
+            return False
+    no_cls_id = re.sub(r"[.#][a-zA-Z_-][a-zA-Z0-9_-]*", " ", cleaned)
+    for tok in re.findall(r"[a-zA-Z][a-zA-Z0-9-]*", no_cls_id):
+        if tok.lower() not in tags:
+            return False
+    return True
+
+
+def _prune_block(block: str, tags, classes, ids) -> list[str]:
+    kept = []
+    i = 0
+    n = len(block)
+    while i < n:
+        while i < n and block[i].isspace():
+            i += 1
+        if i >= n:
+            break
+        brace = block.find("{", i)
+        if brace == -1:
+            break
+        header = block[i:brace].strip()
+        depth = 1
+        j = brace + 1
+        while j < n and depth > 0:
+            if block[j] == "{":
+                depth += 1
+            elif block[j] == "}":
+                depth -= 1
+            j += 1
+        inner = block[brace + 1 : j - 1].strip()
+        if header.startswith("@media"):
+            nested = _prune_block(inner, tags, classes, ids)
+            if nested:
+                kept.append(f"{header} {{\n  " + "\n  ".join(nested) + "\n}")
+        else:
+            sels = [s.strip() for s in header.split(",") if s.strip()]
+            live = [s for s in sels if _selector_used(s, tags, classes, ids)]
+            if live:
+                body = " ".join(inner.split())
+                kept.append(f"{', '.join(live)} {{ {body} }}")
+        i = j
+    return kept
+
+
+def prune_css(css_text: str, html_body: str, script_text: str = "") -> str:
+    """Emit only CSS rules whose selectors actually exist in the rendered HTML/JS."""
+    tags, classes, ids = _collect_usage(html_body, script_text)
+    return "\n".join(_prune_block(css_text, tags, classes, ids))
 
 
 def literal(text):
@@ -311,25 +425,68 @@ def page(brief):
         sections.append(block)
         scripts.append(script)
         links.append((widget, WIDGETS[widget][0]))
+    interactive = ("theme" in features) or bool(widgets)
     if items:
         cards = []
         cart = "cart" in features
         for i, item in enumerate(items):
             title, _, detail = item.partition(" / ")
             add = f'<button data-add="{i}">Add to cart</button>' if cart else ""
+            more = (
+                f' <button type="button" data-detail="{i}" data-title="{literal(title)}" data-info="{literal(detail or collection)}">Details</button>'
+                if interactive
+                else ""
+            )
             card = f"""<article>
           <span>0{i+1} &nbsp; {detail}</span>
-          <h3>{title}</h3>{add}
+          <h3>{title}</h3>{add}{more}
         </article>"""
             cards.append(card)
         label = "Menu" if "menu" in features else collection
+        filter_box = (
+            '\n      <input class="filter" type="search" placeholder="Filter items…" aria-label="Filter items">'
+            if interactive and len(items) >= 3
+            else ""
+        )
+        dialog_box = (
+            '\n      <dialog id="detail"><h3 data-dtitle></h3><p data-dinfo></p><button type="button" data-dclose>Close</button></dialog>'
+            if interactive
+            else ""
+        )
         sections.append(f"""    <section id="menu">
-      <h2>{label}</h2>
+      <h2>{label}</h2>{filter_box}
       <div class="cards">
         {chr(10).join(cards)}
-      </div>
+      </div>{dialog_box}
     </section>""")
         links.append(("menu", label))
+        if interactive:
+            scripts.append("""(() => {
+  const menu = document.getElementById("menu");
+  if (!menu) return;
+  const input = menu.querySelector(".filter");
+  if (input) {
+    const cards = Array.from(menu.querySelectorAll("article"));
+    input.oninput = () => {
+      const q = input.value.trim().toLowerCase();
+      for (const card of cards) {
+        card.hidden = !!q && !card.textContent.toLowerCase().includes(q);
+      }
+    };
+  }
+  const dlg = document.getElementById("detail");
+  if (dlg && typeof dlg.showModal === "function") {
+    const t = dlg.querySelector("[data-dtitle]"), info = dlg.querySelector("[data-dinfo]");
+    for (const btn of menu.querySelectorAll("[data-detail]")) {
+      btn.onclick = () => {
+        t.textContent = btn.dataset.title || "";
+        info.textContent = btn.dataset.info || "";
+        dlg.showModal();
+      };
+    }
+    dlg.querySelector("[data-dclose]").onclick = () => dlg.close();
+  }
+})();""")
         if cart:
             sections.append("""    <section id="cart">
       <h2>Cart</h2><ul></ul>
@@ -389,11 +546,35 @@ def page(brief):
     </section>""")
         links.append(("faq", "FAQ"))
     if "contact" in features:
+        copy_btn = (
+            f' <button type="button" data-copy="{email}">Copy email</button>'
+            '<output class="status" data-copy-status aria-live="polite"></output>'
+            if interactive
+            else ""
+        )
         sections.append(f"""    <section id="contact">
       <h2>Get in touch</h2>
-      <a href="mailto:{email}">{email} ↗</a>
+      <div class="bar"><a href="mailto:{email}">{email} ↗</a>{copy_btn}</div>
     </section>""")
         links.append(("contact", "Contact"))
+        if interactive:
+            scripts.append("""(() => {
+  const btn = document.querySelector("[data-copy]"), st = document.querySelector("[data-copy-status]");
+  if (!btn || !st) return;
+  btn.onclick = async () => {
+    const val = btn.dataset.copy || "";
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(val);
+        st.value = "Copied!";
+      } else {
+        st.value = val;
+      }
+    } catch {
+      st.value = val;
+    }
+  };
+})();""")
     switch = ""
     if "theme" in features:
         switch = '<button id="theme" type="button" aria-label="Toggle dark mode">Theme ◐</button>'
@@ -441,18 +622,7 @@ syncTheme();""")
         extra = "\nh1,h2 { font-weight:900; text-transform:uppercase; line-height:.92 }\n.art { border-radius:4px }"
     if tool:
         extra += "\nmain { max-width:760px; min-height:65vh }\n.widget { border-top:6px solid var(--accent) }\nh1 { font-size:clamp(2.4rem,7vw,4.5rem) }"
-    return f"""<!doctype html>
-<html lang="en" class="{theme}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{name}</title>
-  <style>
-:root {{ --accent: {accent} }}
-{CSS}{extra}
-  </style>
-</head>
-<body id="top">
+    body_html = f"""<body id="top">
   <header>
     <a class="logo" href="#top">{name}</a>
     <nav aria-label="Main">{nav} {switch}</nav>
@@ -463,7 +633,20 @@ syncTheme();""")
   </main>
   <footer><span>© {name}</span><a href="#top">Back to top ↑</a></footer>
 {behavior}
-</body>
+</body>"""
+    pruned = prune_css(CSS + extra, body_html, "\n".join(scripts))
+    return f"""<!doctype html>
+<html lang="en" class="{theme}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{name}</title>
+  <style>
+:root {{ --accent: {accent} }}
+{pruned}
+  </style>
+</head>
+{body_html}
 </html>"""
 
 

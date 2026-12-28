@@ -183,6 +183,251 @@ WIDGETS = {
     find("input").select();
   };""",
     ),
+    "arena": (
+        "Storm Arena 2D",
+        """<p>Local 2D HTML5 Canvas battle royale prototype with AI bots, shrinking storm, and loot crates. Move with WASD/arrows, aim with mouse, click or Space to shoot, Shift to dash.</p>
+      <div class="arena">
+        <div class="hud" aria-live="polite">
+          <span data-hp>HP 100</span>
+          <span data-shield>Shield 50</span>
+          <span data-elims>Elims 0</span>
+          <span data-alive>Alive 9</span>
+          <span data-storm>Storm 100%</span>
+          <button type="button" data-restart>Restart</button>
+        </div>
+        <canvas width="760" height="460" aria-label="2D Battle Royale Arena"></canvas>
+        <output class="status" aria-live="polite">Survive the storm and outlast 8 bots.</output>
+      </div>""",
+        """const canvas = find("canvas"), ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const hpEl = find("[data-hp]"), shEl = find("[data-shield]"), elEl = find("[data-elims]");
+  const alEl = find("[data-alive]"), stEl = find("[data-storm]"), out = find(".status");
+  const keys = new Set();
+  let mouse = { x: W / 2, y: H / 2 }, firing = false, raf = null;
+  let player, bots, bullets, loot, storm, elims, over, lastTime, fireCd;
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  function spawnLoot(n) {
+    for (let i = 0; i < n; i++) {
+      const ang = Math.random() * Math.PI * 2, rad = Math.random() * (storm.r * 0.8);
+      loot.push({
+        x: clamp(storm.x + Math.cos(ang) * rad, 28, W - 28),
+        y: clamp(storm.y + Math.sin(ang) * rad, 28, H - 28),
+        kind: Math.random() < 0.55 ? "shield" : "med"
+      });
+    }
+  }
+
+  function reset() {
+    player = { x: W / 2, y: H / 2, r: 12, hp: 100, sh: 50, dashCd: 0 };
+    bots = [];
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      bots.push({
+        x: clamp(W / 2 + Math.cos(ang) * 195 + (Math.random() - 0.5) * 40, 32, W - 32),
+        y: clamp(H / 2 + Math.sin(ang) * 145 + (Math.random() - 0.5) * 40, 32, H - 32),
+        r: 12, hp: 70, sh: 25, cd: 0.9 + Math.random() * 1.1, dir: Math.random() * Math.PI * 2
+      });
+    }
+    bullets = [];
+    loot = [];
+    storm = { x: W / 2, y: H / 2, r: 390, maxR: 390, minR: 55 };
+    spawnLoot(7);
+    elims = 0;
+    over = false;
+    fireCd = 0;
+    lastTime = performance.now();
+    out.value = "Survive the storm and outlast 8 bots.";
+    syncHud();
+    if (!raf) raf = requestAnimationFrame(loop);
+  }
+
+  function syncHud() {
+    hpEl.textContent = "HP " + Math.max(0, Math.ceil(player.hp));
+    shEl.textContent = "Shield " + Math.max(0, Math.ceil(player.sh));
+    elEl.textContent = "Elims " + elims;
+    alEl.textContent = "Alive " + (bots.length + (player.hp > 0 ? 1 : 0));
+    stEl.textContent = "Storm " + Math.round((storm.r / storm.maxR) * 100) + "%";
+  }
+
+  function damage(target, amount) {
+    let rem = amount;
+    if (target.sh > 0) {
+      const used = Math.min(target.sh, rem);
+      target.sh -= used;
+      rem -= used;
+    }
+    target.hp -= rem;
+  }
+
+  function shoot(from, tx, ty, team) {
+    const a = Math.atan2(ty - from.y, tx - from.x);
+    bullets.push({
+      x: from.x + Math.cos(a) * (from.r + 4),
+      y: from.y + Math.sin(a) * (from.r + 4),
+      vx: Math.cos(a) * 390,
+      vy: Math.sin(a) * 390,
+      team,
+      life: 1.5
+    });
+  }
+
+  function update(dt) {
+    if (over) return;
+    storm.r = Math.max(storm.minR, storm.r - 10 * dt);
+    const speed = keys.has("Shift") && player.dashCd <= 0 ? 290 : 165;
+    let dx = (keys.has("d") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("a") || keys.has("ArrowLeft") ? 1 : 0);
+    let dy = (keys.has("s") || keys.has("ArrowDown") ? 1 : 0) - (keys.has("w") || keys.has("ArrowUp") ? 1 : 0);
+    if (dx || dy) {
+      const m = Math.hypot(dx, dy);
+      player.x = clamp(player.x + (dx / m) * speed * dt, player.r, W - player.r);
+      player.y = clamp(player.y + (dy / m) * speed * dt, player.r, H - player.r);
+      if (keys.has("Shift") && player.dashCd <= 0) player.dashCd = 1.4;
+    }
+    player.dashCd = Math.max(0, player.dashCd - dt);
+    fireCd = Math.max(0, fireCd - dt);
+    if ((firing || keys.has(" ")) && fireCd <= 0) {
+      shoot(player, mouse.x, mouse.y, "player");
+      fireCd = 0.2;
+    }
+    if (dist(player, storm) > storm.r) damage(player, 9 * dt);
+    for (let i = loot.length - 1; i >= 0; i--) {
+      if (dist(player, loot[i]) < player.r + 12) {
+        if (loot[i].kind === "med") player.hp = Math.min(100, player.hp + 30);
+        else player.sh = Math.min(100, player.sh + 35);
+        loot.splice(i, 1);
+      }
+    }
+    for (let i = bots.length - 1; i >= 0; i--) {
+      const b = bots[i];
+      const toStorm = dist(b, storm);
+      if (toStorm > storm.r - 18) {
+        const a = Math.atan2(storm.y - b.y, storm.x - b.x);
+        b.x = clamp(b.x + Math.cos(a) * 95 * dt, b.r, W - b.r);
+        b.y = clamp(b.y + Math.sin(a) * 95 * dt, b.r, H - b.r);
+        if (toStorm > storm.r) damage(b, 8 * dt);
+      } else {
+        b.dir += (Math.random() - 0.5) * 1.4 * dt;
+        b.x = clamp(b.x + Math.cos(b.dir) * 58 * dt, b.r, W - b.r);
+        b.y = clamp(b.y + Math.sin(b.dir) * 58 * dt, b.r, H - b.r);
+      }
+      b.cd -= dt;
+      if (b.cd <= 0 && dist(b, player) < 320) {
+        const spread = (Math.random() - 0.5) * 28;
+        shoot(b, player.x + spread, player.y + spread, "bot");
+        b.cd = 1.0 + Math.random() * 0.9;
+      }
+      if (b.hp <= 0) {
+        loot.push({ x: b.x, y: b.y, kind: Math.random() < 0.5 ? "med" : "shield" });
+        bots.splice(i, 1);
+        elims++;
+      }
+    }
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const bl = bullets[i];
+      bl.x += bl.vx * dt;
+      bl.y += bl.vy * dt;
+      bl.life -= dt;
+      let hit = bl.life <= 0 || bl.x < 0 || bl.x > W || bl.y < 0 || bl.y > H;
+      if (!hit && bl.team === "player") {
+        for (const b of bots) {
+          if (dist(bl, b) < b.r + 4) { damage(b, 26); hit = true; break; }
+        }
+      } else if (!hit && dist(bl, player) < player.r + 4) {
+        damage(player, 11);
+        hit = true;
+      }
+      if (hit) bullets.splice(i, 1);
+    }
+    if (player.hp <= 0) {
+      over = true;
+      out.value = "Eliminated with " + elims + " elims. Click Restart to drop again.";
+    } else if (bots.length === 0) {
+      over = true;
+      out.value = "Victory Royale! " + elims + " elims. Click Restart to play again.";
+    }
+    syncHud();
+  }
+
+  function draw() {
+    ctx.fillStyle = "#2b4a36";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    for (const item of loot) {
+      ctx.fillStyle = item.kind === "med" ? "#4ade80" : "#38bdf8";
+      ctx.fillRect(item.x - 8, item.y - 8, 16, 16);
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(item.kind === "med" ? "+" : "S", item.x, item.y + 4);
+    }
+    for (const b of bots) {
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#111827"; ctx.fillRect(b.x - 14, b.y - 20, 28, 4);
+      ctx.fillStyle = "#fb923c"; ctx.fillRect(b.x - 14, b.y - 20, 28 * Math.max(0, b.hp) / 70, 4);
+    }
+    if (player.hp > 0) {
+      const a = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+      ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(a);
+      ctx.fillStyle = "#e2e8f0"; ctx.fillRect(6, -3, 14, 6);
+      ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    for (const bl of bullets) {
+      ctx.fillStyle = bl.team === "player" ? "#fde047" : "#fca5a5";
+      ctx.beginPath(); ctx.arc(bl.x, bl.y, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, W, H);
+    ctx.arc(storm.x, storm.y, storm.r, 0, Math.PI * 2, true);
+    ctx.fillStyle = "rgba(139,92,246,0.38)"; ctx.fill("evenodd");
+    ctx.strokeStyle = "#c4b5fd"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(storm.x, storm.y, storm.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    if (over) {
+      ctx.fillStyle = "rgba(15,23,42,0.72)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 36px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(player.hp > 0 ? "VICTORY ROYALE" : "ELIMINATED", W / 2, H / 2 - 10);
+      ctx.font = "18px system-ui,sans-serif";
+      ctx.fillText("Elims: " + elims + " · Click Restart", W / 2, H / 2 + 24);
+    }
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+    update(dt);
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  window.addEventListener("keydown", e => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+    keys.add(k);
+  });
+  window.addEventListener("keyup", e => {
+    keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+  });
+  canvas.addEventListener("mousemove", e => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = (e.clientX - rect.left) * (W / rect.width);
+    mouse.y = (e.clientY - rect.top) * (H / rect.height);
+  });
+  canvas.addEventListener("mousedown", () => { firing = true; });
+  window.addEventListener("mouseup", () => { firing = false; });
+  find("[data-restart]").onclick = reset;
+  reset();""",
+    ),
 }
 
 

@@ -1,0 +1,209 @@
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from lia.project_blueprints import format_checklist, match_blueprint
+from lia.reasoning import Effort
+from lia.self_improve import PersistentSession, scan_improvements
+from lia.site_pages import page, prune_css
+from lia.site_builder import site_request
+from lia.deliberation import Turn
+from lia.voice import spoken
+
+
+def _extract_css(html: str) -> str:
+    m = re.search(r"<style>(.*?)</style>", html, flags=re.S)
+    return m.group(1) if m else ""
+
+
+def _extract_scripts(html: str) -> str:
+    return "\n".join(re.findall(r"<script>(.*?)</script>", html, flags=re.S))
+
+
+def _strip_style_and_script(html: str) -> str:
+    text = re.sub(r"<style>.*?</style>", "", html, flags=re.S)
+    return re.sub(r"<script>.*?</script>", "", text, flags=re.S)
+
+
+def _unused_classes_and_ids(css: str, html_body: str, script: str) -> tuple[set[str], set[str]]:
+    body_classes = set()
+    for val in re.findall(r'\bclass\s*=\s*"([^"]*)"', html_body):
+        body_classes.update(val.split())
+    body_ids = set(re.findall(r'\bid\s*=\s*"([^"]*)"', html_body))
+    for cls in re.findall(r"""className\s*=\s*["']([^"']+)["']""", script):
+        body_classes.update(cls.split())
+    for cls in re.findall(r"""classList\.(?:add|toggle|remove|contains)\(\s*["']([^"']+)["']""", script):
+        body_classes.add(cls)
+    for sel in re.findall(r"""querySelector(?:All)?\(\s*["']([^"']+)["']""", script):
+        body_classes.update(re.findall(r"\.([a-zA-Z_-][a-zA-Z0-9_-]*)", sel))
+        body_ids.update(re.findall(r"#([a-zA-Z_-][a-zA-Z0-9_-]*)", sel))
+    # Ignore :root.dark and always-keep selectors
+    body_classes.add("dark")
+
+    css_no_media = re.sub(r"@media\s*\([^)]*\)", "", css)
+    css_classes = set()
+    css_ids = set()
+    for sel in re.findall(r"([^{}]+)\{", css_no_media):
+        sel_clean = re.sub(r"\[[^\]]*\]", "", sel)
+        sel_clean = re.sub(r"::?[a-zA-Z-]+(?:\([^)]*\))?", "", sel_clean)
+        css_classes.update(re.findall(r"\.([a-zA-Z_-][a-zA-Z0-9_-]*)", sel_clean))
+        css_ids.update(re.findall(r"#([a-zA-Z_-][a-zA-Z0-9_-]*)", sel_clean))
+    return css_classes - body_classes, css_ids - body_ids
+
+
+class BlueprintAndSiteTests(unittest.TestCase):
+    def test_pruned_css_has_zero_unused_selectors(self):
+        cases = [
+            {"kind": "studio", "features": ["contact", "theme"], "platform": "HTML"},
+            {"kind": "portfolio", "features": ["contact", "theme", "gallery"], "platform": "HTML"},
+            {"kind": "coffee", "features": ["contact", "theme", "cart", "faq"], "platform": "HTML"},
+            {"kind": "games", "features": ["arena", "theme"], "platform": "HTML"},
+            {"kind": "studio", "features": ["contact"], "platform": "HTML"},
+            {"kind": "tool", "features": ["timer"], "platform": "HTML"},
+        ]
+        for brief in cases:
+            with self.subTest(brief=brief):
+                html = page(brief)
+                css = _extract_css(html)
+                script = _extract_scripts(html)
+                body = _strip_style_and_script(html)
+                unused_cls, unused_ids = _unused_classes_and_ids(css, body, script)
+                self.assertEqual(unused_cls, set(), f"Unused classes: {unused_cls}")
+                self.assertEqual(unused_ids, set(), f"Unused IDs: {unused_ids}")
+
+    def test_interactive_and_static_modes(self):
+        interactive = page({"kind": "studio", "features": ["contact", "theme"], "platform": "HTML"})
+        self.assertIn('class="filter"', interactive)
+        self.assertIn('id="detail"', interactive)
+        self.assertIn("data-copy=", interactive)
+        self.assertIn("<script>", interactive)
+
+        static = page({"kind": "studio", "features": ["contact"], "platform": "HTML"})
+        self.assertNotIn("<script>", static)
+        self.assertNotIn('class="filter"', static)
+        self.assertNotIn("data-copy=", static)
+
+    def test_arena_site_request_and_js_syntax(self):
+        turn = Turn(Effort.AUTO)
+        state = {}
+        ans = site_request(
+            "make me a fortnite clone",
+            "make me a fortnite clone",
+            {},
+            state,
+            turn,
+            in_code=True,
+        )
+        self.assertIsNotNone(ans)
+        self.assertIn("Storm Arena 2D", ans.text)
+        self.assertIn("2D HTML5 Canvas Battle Royale prototype", ans.text)
+        self.assertIn("<canvas", ans.text)
+        if shutil.which("node"):
+            scripts = re.findall(r"<script>(.*?)</script>", ans.text, flags=re.S)
+            self.assertTrue(scripts)
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "check.js"
+                p.write_text("\n".join(scripts), encoding="utf-8")
+                res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_blueprints_and_checklist(self):
+        bp_game = match_blueprint("make me a fortnite clone")
+        self.assertIsNotNone(bp_game)
+        names = [n for n, _ in bp_game.files]
+        self.assertEqual(names, ["index.html", "style.css", "game.js", "README.md"])
+        checklist = format_checklist(bp_game)
+        self.assertIn("- [x]", checklist)
+        files = dict(bp_game.files)
+        unused_cls, unused_ids = _unused_classes_and_ids(
+            files["style.css"], files["index.html"], files["game.js"]
+        )
+        self.assertEqual(unused_cls, set())
+        self.assertEqual(unused_ids, set())
+
+        if shutil.which("node"):
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "game.js"
+                p.write_text(files["game.js"], encoding="utf-8")
+                res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+
+        bp_web = match_blueprint("create a web app project")
+        self.assertIsNotNone(bp_web)
+        web_files = dict(bp_web.files)
+        unused_cls, unused_ids = _unused_classes_and_ids(
+            web_files["style.css"], web_files["index.html"], web_files["app.js"]
+        )
+        self.assertEqual(unused_cls, set())
+        self.assertEqual(unused_ids, set())
+        if shutil.which("node"):
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "app.js"
+                p.write_text(web_files["app.js"], encoding="utf-8")
+                res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+
+        bp_py = match_blueprint("scaffold a python cli project")
+        self.assertIsNotNone(bp_py)
+        self.assertEqual([n for n, _ in bp_py.files], ["main.py", "test_main.py", "README.md"])
+
+    def test_voice_spoken_summarizes_tasks_and_code(self):
+        msg = (
+            "Prepared a 4-file playable 2D arena prototype.\n\n"
+            "Tasks:\n"
+            "- [x] Plan layout\n"
+            "- [x] Build HTML\n"
+            "- [x] Build JS\n\n"
+            "```js\nconsole.log(1);\n```"
+        )
+        said = spoken(msg)
+        self.assertIn("I completed all 3 tasks", said)
+        self.assertIn("code in the chat", said)
+        self.assertNotIn("[x]", said)
+        self.assertNotIn("console.log", said)
+
+    def test_self_improve_and_persistent_session(self):
+        class _Doc:
+            def __init__(self, body):
+                self.body = body
+
+        class _FakeProject:
+            def __init__(self, mapping):
+                self._files = dict(mapping)
+                self.files = list(mapping)
+
+            def read(self, name):
+                return _Doc(self._files[name])
+
+        proj = _FakeProject(
+            {
+                "NTOC.md": "import os\nimport os\ntry:\n    pass\nexcept:\n    pass\n",
+                "app.py": "import os\nimport os\n\ndef run():\n    try:\n        return os.name\n    except:\n        return 'x'\n",
+            }
+        )
+        items = scan_improvements(proj)
+        self.assertTrue(items)
+        self.assertTrue(all(it.path != "NTOC.md" for it in items))
+        rules = {it.rule for it in items}
+        self.assertIn("duplicate_import", rules)
+        self.assertIn("bare_except", rules)
+
+        session = PersistentSession(max_rounds=5)
+        seen = []
+        while True:
+            session.round_num += 1
+            nxt = session.next_improvement(proj)
+            if nxt is None:
+                break
+            seen.append((nxt.path, nxt.rule))
+            session.reject(nxt)
+        self.assertEqual(seen, [("app.py", "duplicate_import"), ("app.py", "bare_except")])
+        self.assertEqual(len(session.rejected), 2)
+        self.assertTrue(session.task_items("Done"))
+
+
+if __name__ == "__main__":
+    unittest.main()

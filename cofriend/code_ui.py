@@ -15,6 +15,8 @@ import flet as ft
 
 from .project_space import ProjectSpace, inspect_file, redact, SENSITIVE
 from .project_actions import ACTIONS, Runner, plan
+from .project_blueprints import match_blueprint, format_checklist
+from .self_improve import PersistentSession
 from .shell_ui import icon
 
 I = ft.Icons
@@ -167,6 +169,7 @@ class CodePanel:
         self.cancel = threading.Event()
         self.pending = False
         self.results = {}
+        self.persistent = None
         self.folded = False
         self.viewing = True
         self.expanded = set()
@@ -181,6 +184,13 @@ class CodePanel:
         )
         self.tree = ft.ListView(expand=True, spacing=2, auto_scroll=False)
         self.tabs = row([])
+        self.tasks_view = ft.Container(
+            ft.Column([], spacing=2, tight=True),
+            visible=False,
+            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
+            bgcolor=C.SURFACE_CONTAINER_LOW,
+            border_radius=10,
+        )
         self.title = ft.Text(
             "Cofriend Code",
             weight=ft.FontWeight.W_600,
@@ -313,6 +323,7 @@ class CodePanel:
                 self.stop,
                 button("Terminal", self.terminal, I.TERMINAL),
                 button("Git", lambda: self.prepare("Git status"), I.CALL_SPLIT),
+                button("Persistent", self.start_persistent, I.AUTORENEW),
                 button("Restore", self.rollback, I.RESTORE),
                 button("Code chat", self.back_to_chat, I.CHAT_BUBBLE_OUTLINE),
                 button("Disconnect", self.app.shell.disconnect_project, I.LINK_OFF),
@@ -361,6 +372,7 @@ class CodePanel:
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
                 self.tabs,
+                self.tasks_view,
                 self.bar,
                 self.editor_shell,
                 ft.Row([self.info]),
@@ -557,6 +569,168 @@ class CodePanel:
 
     def back_to_chat(self):
         self.app.shell.code_view(False)
+
+    def show_tasks(self, title, tasks):
+        rows = [
+            ft.Row(
+                [
+                    ft.Text(title, size=12, weight=ft.FontWeight.W_600, expand=True),
+                    icon(I.CLOSE, "Hide tasks", self.clear_tasks),
+                ],
+                spacing=4,
+            )
+        ]
+        for status, label in tasks:
+            glyph = (
+                I.CHECK_CIRCLE
+                if status == "done"
+                else (I.PLAY_CIRCLE_OUTLINE if status == "doing" else I.RADIO_BUTTON_UNCHECKED)
+            )
+            color = C.PRIMARY if status == "done" else C.ON_SURFACE_VARIANT
+            rows.append(
+                ft.Row(
+                    [
+                        ft.Icon(glyph, size=14, color=color),
+                        ft.Text(label, size=12, expand=True),
+                    ],
+                    spacing=6,
+                )
+            )
+        self.tasks_view.content = ft.Column(rows, spacing=2, tight=True)
+        self.tasks_view.visible = bool(tasks)
+        self.page.update()
+
+    def clear_tasks(self):
+        self.tasks_view.visible = False
+        self.page.update()
+
+    def start_persistent(self):
+        if not self.project or self.pending:
+            return self.fail("Choose a project and finish any running task first.")
+        if self.dirty():
+            return self.fail(
+                "Review unsaved buffers in the editor before starting Persistent Mode."
+            )
+        self.persistent = PersistentSession(max_rounds=25)
+        self._persistent_step()
+
+    def stop_persistent(self):
+        if not self.persistent:
+            return
+        self.persistent.stopped = True
+        self.show_tasks(
+            "Persistent Self-Improve",
+            self.persistent.task_items("Stopped by user."),
+        )
+        self.show_output(
+            f"Persistent Mode stopped. Applied {len(self.persistent.applied)}, "
+            f"rejected {len(self.persistent.rejected)}."
+        )
+
+    def _persistent_step(self):
+        session = self.persistent
+        project = self.project
+        if not session or not project or not self.current():
+            return
+        if session.stopped or session.round_num >= session.max_rounds:
+            note = (
+                "Stopped by user."
+                if session.stopped
+                else f"Reached round limit ({session.max_rounds})."
+            )
+            self.show_tasks("Persistent Self-Improve", session.task_items(note))
+            self.show_output(
+                f"Persistent Mode finished: {note} "
+                f"Applied {len(session.applied)}, rejected {len(session.rejected)}."
+            )
+            return
+        session.round_num += 1
+        self.show_tasks(
+            "Persistent Self-Improve", session.task_items("Scanning project…")
+        )
+        item = session.next_improvement(project)
+        if item is None:
+            session.stopped = True
+            self.show_tasks(
+                "Persistent Self-Improve",
+                session.task_items("All checks clean — 0 remaining auto-proposals."),
+            )
+            self.show_output(
+                "Persistent Mode complete. All safe local checks are clean "
+                f"(applied {len(session.applied)}, rejected {len(session.rejected)})."
+            )
+            return
+        try:
+            doc = project.read(item.path)
+            proposal = project.propose([(doc, item.after, item.summary)])
+        except Exception as exc:
+            session.reject(item)
+            self.show_output(f"Skipped {item.path} ({item.rule}): {exc}")
+            self._persistent_step()
+            return
+        self.show_tasks(
+            "Persistent Self-Improve",
+            session.task_items(
+                f"Waiting for Approve / Reject: {item.path} ({item.rule})"
+            ),
+        )
+        body = ft.Column(
+            [
+                ft.Text(
+                    f"Round {session.round_num}/{session.max_rounds} · {item.path} · {item.rule}\n{item.summary}",
+                    size=13,
+                ),
+                ft.Container(
+                    ft.Column([diff_text(proposal.report)], scroll=ft.ScrollMode.AUTO),
+                    padding=13,
+                    bgcolor="#161C28",
+                    border_radius=12,
+                    expand=True,
+                ),
+            ],
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            width=720,
+            height=min(500, int(getattr(self.page, "height", None) or 700) * 0.6),
+        )
+
+        def approve(e=None):
+            self.page.pop_dialog()
+            if not self.current() or self.project is not project:
+                return
+            names = project.apply(proposal.token)
+            for k in names:
+                if k in self.buffers and (project.root / k).exists():
+                    self.original[k] = project.read(k)
+                    self.buffers[k] = self.original[k].body
+                    if self.active == k:
+                        self.editor.value = self.buffers[k]
+                        self.viewing = True
+                        self.render()
+            session.applied.extend(names)
+            self.show_output(f"Approved and applied {', '.join(names)} ({item.rule}).")
+            self._persistent_step()
+
+        def reject(e=None):
+            self.page.pop_dialog()
+            session.reject(item)
+            self.show_output(f"Rejected {item.path} ({item.rule}). Skipping in future rounds.")
+            self._persistent_step()
+
+        def stop_all(e=None):
+            self.page.pop_dialog()
+            self.stop_persistent()
+
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Approve self-improvement?"),
+                content=body,
+                actions=[
+                    ft.TextButton(content="Stop Persistent", on_click=stop_all),
+                    ft.TextButton(content="Reject", on_click=reject),
+                    ft.FilledTonalButton(content="Approve & Next", on_click=approve),
+                ],
+            )
+        )
 
     def show_output(self, value):
         self.output.value = redact(value)[:30000]
@@ -1452,9 +1626,41 @@ def project_request(shell, message):
         "git status",
         "git diff",
     )
-    if not (edit or select or find or summary or review or run or explicit):
+    persistent_start = verb in (
+        "persistent mode",
+        "start persistent",
+        "self improve",
+        "self-improve",
+        "self improvement",
+        "improve project",
+        "improve this project",
+    )
+    persistent_stop = verb in ("stop persistent", "stop self improve", "stop self-improve")
+    blueprint = match_blueprint(q)
+    if not (
+        edit
+        or select
+        or find
+        or summary
+        or review
+        or run
+        or blueprint
+        or persistent_start
+        or persistent_stop
+        or explicit
+    ):
         return False
-    if not project and not (explicit or summary or select or review or run or find):
+    if not project and not (
+        explicit
+        or summary
+        or select
+        or review
+        or run
+        or find
+        or blueprint
+        or persistent_start
+        or persistent_stop
+    ):
         return False
     a.input_field.value = ""
     a._add_bubble("user", message, time.time())
@@ -1519,6 +1725,45 @@ def project_request(shell, message):
             post(f"{action} · See the editor for approval and output.")
             shell.code_view(True)
             panel.prepare(prepared=cmd)
+        elif persistent_start:
+            shell.code_view(True)
+            panel.start_persistent()
+            post(
+                "Started bounded Persistent Self-Improve Mode (up to 25 rounds). "
+                "Every proposed diff is AST-verified and waits for your Approve, Reject, or Stop decision."
+            )
+        elif persistent_stop:
+            panel.stop_persistent()
+            post("Stopped Persistent Self-Improve Mode.")
+        elif blueprint:
+            if panel.dirty():
+                raise ValueError(
+                    "Review unsaved buffers in the editor before scaffolding a project."
+                )
+            panel.show_tasks(blueprint.title, blueprint.tasks)
+            edits = [
+                (project.read(name, new=True), content, f"Create {name} for {blueprint.title}.")
+                for name, content in blueprint.files
+            ]
+            proposal = project.propose(edits)
+            checklist = format_checklist(blueprint)
+
+            def followup(body):
+                if panel.access != "ask":
+                    post(f"{blueprint.summary}\n\n{checklist}\n\n{body}")
+                elif panel.current() and panel.project is project:
+                    msg = redact(body)
+                    mid = a.engine.memory.add_message(chat, "lia", msg)
+                    a._add_bubble("lia", msg, time.time(), message_id=mid)
+
+            shell.code_view(True)
+            if not panel.confirm(proposal, report=followup):
+                post(
+                    f"{blueprint.summary}\n\n{checklist}\n\n"
+                    "Review the proposed files ("
+                    + ", ".join(c.name for c in proposal.edits)
+                    + ") in the editor. No files changed yet."
+                )
         elif not panel.active:
             post("Open a file in the editor first.")
         elif review:

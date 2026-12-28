@@ -4,7 +4,19 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.29](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.29) · [Cofriend 1.7.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.30](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.30) · [Cofriend 1.8.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 30 and Cofriend 1.8.0
+
+Alpha 30 / Cofriend 1.8.0 builds directly on Alpha 29 with **pruned zero-waste CSS, real client-side interactivity, a playable 2D Canvas Battle Royale prototype, multi-file Cofriend Code blueprints with a live Task Checklist, bounded Persistent Self-Improve Mode (Approve/Reject), and cleaner LIA Voice summaries**.
+
+### What changed in Alpha 30 / Cofriend 1.8.0
+- **Dynamic CSS pruning (`site_pages.py`):** every generated webpage now runs `prune_css()` against its rendered HTML and JS so only selectors actually used by that page are emitted (zero unused `.class` / `#id` rules).
+- **Interactive webpages by default:** interactive pages now include a live search/filter box, clickable `<dialog>` item detail panels, and a Copy-email button with `<output class="status">` feedback (while `no js` / `html only` requests stay strictly zero-JS).
+- **Playable 2D Arena game (`Storm Arena 2D`):** asking for a Fortnite-style / battle royale / arena game generates a playable local 2D HTML5 Canvas prototype (`WASD`/arrows, mouse aim + shoot, `Shift` dash, shrinking storm circle, medkit/shield loot crates, 8 AI bots, HUD, Restart) — honestly labeled as a local 2D prototype, not a 3D multiplayer engine.
+- **Cofriend Code multi-file blueprints + Task Checklist (`project_blueprints.py`, `code_ui.py`):** scaffold a 4-file Storm Arena 2D game (`index.html`, pruned `style.css`, `game.js`, `README.md`), 4-file interactive web app, or 3-file Python CLI starter with a visible task checklist strip in Cofriend Code, respecting folder permissions (`Ask` / `Accept edits` / `Auto`).
+- **Persistent Mode & Human-Approved Self-Improvement (`self_improve.py`, `code_ui.py`):** bounded local loop (up to 25 rounds) that scans safe Python files (never touching `NTOC.md`, dotfiles, or `SENSITIVE` paths), AST-verifies every proposed diff (`diagnostics_fix`, `duplicate_import`, `bare_except`), and waits for explicit **Approve & Next**, **Reject**, or **Stop Persistent** decisions.
+- **LIA Voice polish (`voice.py`):** `spoken()` now summarizes completed task checklists and code blocks naturally instead of reading raw `[x]` markers or code fences.
 
 ## Alpha 29 and Cofriend 1.7.0
 

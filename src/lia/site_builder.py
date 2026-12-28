@@ -7,7 +7,7 @@ from .deliberation import Answer
 from .site_pages import build, COLORS
 from .site_widgets import WIDGETS
 
-SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing)"
+SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?)"
 ACTIONS = r"(?:code|write|make|build|put together|design|develop|create|generate|give|show|gimme|implement|program|draft|craft|spin up|napis|urob|sprav|vytvor|nakoduj|naprogramuj)"
 SECTIONS = {
     "wordcount": r"(?:word|character) (?:counter|count)",
@@ -20,6 +20,7 @@ SECTIONS = {
     "temperature": r"temperature converter|celsius to fahrenheit|fahrenheit to celsius",
     "clock": r"(?:digital |live )?clock",
     "guess": r"number guessing game|guess (?:the |a )?number(?: game)?",
+    "arena": r"fortnite|battle ?royale|arena (?:game|shooter)|2d shooter|shooter game|survival arena",
     "contact": r"contact(?: section| info)?|get in touch|kontakt",
     "about": r"about(?: us| me| section)?|o nas",
     "menu": r"(?:price |food )?menu",
@@ -425,6 +426,10 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
             )
     brief["features"] = keys
     notes = []
+    if "arena" in keys:
+        notes.append(
+            "Playable 2D HTML5 Canvas Battle Royale prototype (local single-player with AI bots, shrinking storm, and loot crates — not a 3D multiplayer engine)."
+        )
     missing = [name for name, words in UNSUPPORTED.items() if wanted(q, words)]
     if missing:
         notes.append(
