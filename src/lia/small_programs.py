@@ -264,7 +264,15 @@ if __name__ == "__main__":
 
 if __name__ == "__main__":
     main()''', "Simple in-memory interactive todo CLI."),
-        (r"\bcalculator\b", "calculator", '''def calculate(a, op, b):
+        (r"\bage calculator\b", "calculate_age", '''from datetime import date
+
+def calculate_age(birth_year, birth_month, birth_day, today=None):
+    ref = today or date.today()
+    years = ref.year - birth_year
+    if (ref.month, ref.day) < (birth_month, birth_day):
+        years -= 1
+    return years''', "Calculates exact age in full years from a birth date."),
+        (r"(?<!age )\bcalculator\b", "calculator", '''def calculate(a, op, b):
     ops = {"+": a + b, "-": a - b, "*": a * b, "/": a / b if b else float("inf")}
     if op not in ops:
         raise ValueError(f"Unsupported operator: {op}")
@@ -849,6 +857,8 @@ def generate(raw, q, prior, state, turn):
         if pair
         else next((p[1] for p in PROGRAMS if re.search(p[0], q)), None)
     )
+    if re.search(r"\bage calculator\b", q):
+        op = None
     if not op:
         return extra_program(q, lang, state, turn)
     if re.search(

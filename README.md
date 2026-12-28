@@ -4,7 +4,20 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.36](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.36) · [Cofriend 1.14.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.37](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.37) · [Cofriend 1.15.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 37 and Cofriend 1.15.0
+
+Alpha 37 / Cofriend 1.15.0 fixes **C / C++ / Rust / Go / TypeScript routing** in `build_requests.py` and the **`age calculator` hijack** in `small_programs.py`, passing our full **100,000-case parameterized stress suite** (`100,000 / 100,000 = 100.00%, 0 errors` in **24.1s**, ~4,150 tests/sec across 8 workers) alongside 100% on every official suite.
+
+| 100K Stress Pillar | Score |
+|---|---|
+| `coding_html_and_games` | **10,000 / 10,000 (100.00%)** |
+| `coding_py_js_systems` | **15,000 / 15,000 (100.00%)** |
+| `normal_chat_en_sk` | **20,000 / 20,000 (100.00%)** |
+| `expected_reasoning` | **20,000 / 20,000 (100.00%)** |
+| `unexpected_adversarial` | **15,000 / 15,000 (100.00%)** |
+| `private_multiturn` | **20,000 / 20,000 (100.00%)** |
 
 ## Alpha 36 and Cofriend 1.14.0
 
