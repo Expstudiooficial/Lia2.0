@@ -627,7 +627,14 @@ def generate(raw, q, prior, state, turn):
         return
     lang = language(q)
     if not lang:
-        return
+        from .systems_code import generate_systems
+
+        return generate_systems(raw, q, state, turn)
+    if re.search(r"\bin c\b|\bc (?:program|code|function|script|example|snippet|starter)\b", q):
+        from .systems_code import generate_systems
+
+        if sys_ans := generate_systems(raw, q, state, turn):
+            return sys_ans
     if re.search(r"\b(?:file|txt)\b", q):
         if ft := (file_task(q, state, turn) if lang == "python" else None):
             return ft

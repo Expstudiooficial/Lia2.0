@@ -4,7 +4,15 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.30](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.30) · [Cofriend 1.8.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.31](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.31) · [Cofriend 1.9.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 31 and Cofriend 1.9.0
+
+Alpha 31 / Cofriend 1.9.0 upgrades **self-improvement to true AST node matching** (0 false positives on LIA's own 230 files), adds **C, C++, Rust, Go, and TypeScript** code generation plus **Rust Cargo & C++17 multi-file blueprints**, and tunes **LIA Voice** for faster first-phrase audio playback.
+
+- **AST-based self-improvement (`self_improve.py`):** `duplicate_import`, `bare_except`, and new `unused_import` all operate on Python `ast` nodes (immune to triple-quoted strings and comments). Scanning `Lia-2.0` (230 files) produced **0 false positives** and found **18 real unused top-level imports**.
+- **Systems & typed languages (`systems_code.py`, `project_blueprints.py`):** added idiomatic C, C++, Rust, Go, and TypeScript snippets (`prime`, `fibonacci`, `binary search`, `fizzbuzz`, `factorial`, `sort`, Go `http`, starters) plus **Rust Cargo** (`Cargo.toml`, `src/main.rs`, `README.md`) and **C++17** (`main.cpp`, `Makefile`, `README.md`) multi-file blueprints.
+- **Snappier LIA Voice (`voice.py`):** `phrases()` flushes the first chunk at `>= 65` chars or first sentence boundary for lower time-to-first-audio.
 
 ## Alpha 30 and Cofriend 1.8.0
 

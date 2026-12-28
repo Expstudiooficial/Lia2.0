@@ -1,8 +1,9 @@
-"""Bounded Persistent Mode with human-approved self-improvement proposals.
+"""Bounded Persistent Mode with AST-verified, human-approved self-improvement proposals.
 
-All scans and proposals are pure Python stdlib (100% NTOC/PI). Every edit
-is AST-verified before it can be shown, and nothing is ever written to disk
-without explicit user approval through ProjectSpace.
+All scans and proposals are pure Python stdlib (100% NTOC/PI). Every check uses
+Python's `ast` module so triple-quoted string literals and comments are never
+misidentified as code. Nothing is ever written to disk without explicit user
+approval through ProjectSpace.
 """
 
 from __future__ import annotations
@@ -39,54 +40,146 @@ def _is_protected(rel_path: str) -> bool:
     return False
 
 
-def _remove_duplicate_imports(source: str) -> tuple[str, str] | None:
+def _remove_lines(source: str, line_numbers: set[int]) -> str:
     lines = source.splitlines(keepends=True)
+    return "".join(line for idx, line in enumerate(lines, start=1) if idx not in line_numbers)
+
+
+def _remove_duplicate_imports(source: str, tree: ast.Module) -> tuple[str, str] | None:
+    lines = source.splitlines()
     seen: set[str] = set()
-    kept: list[str] = []
-    removed: list[int] = []
-    for idx, line in enumerate(lines, start=1):
-        stripped = line.strip()
-        if (
-            not line.startswith((" ", "\t"))
-            and re.match(r"^(?:import|from)\s+[A-Za-z_][\w.,\s*]+$", stripped)
-            and "#" not in stripped
-            and "(" not in stripped
-        ):
-            key = " ".join(stripped.split())
-            if key in seen:
-                removed.append(idx)
-                continue
+    to_remove: list[int] = []
+    for node in tree.body:
+        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if node.end_lineno is None or node.lineno != node.end_lineno:
+            continue
+        raw_line = lines[node.lineno - 1]
+        if "# noqa" in raw_line:
+            continue
+        key = ast.unparse(node)
+        if key in seen:
+            to_remove.append(node.lineno)
+        else:
             seen.add(key)
-        kept.append(line)
-    if not removed:
+    if not to_remove:
         return None
-    after = "".join(kept)
+    after = _remove_lines(source, set(to_remove))
     try:
         ast.parse(after)
     except SyntaxError:
         return None
-    lines_str = ", ".join(str(n) for n in removed[:5])
+    lines_str = ", ".join(str(n) for n in to_remove[:5])
     return after, f"Remove duplicate top-level import line(s): {lines_str}."
 
 
-def _replace_bare_except(source: str) -> tuple[str, str] | None:
-    pattern = re.compile(r"^([ \t]*)except\s*:\s*(#.*)?$", re.M)
-    count = 0
-
-    def repl(m):
-        nonlocal count
-        count += 1
-        comment = f"  {m.group(2)}" if m.group(2) else ""
-        return f"{m.group(1)}except Exception:{comment}"
-
-    after = pattern.sub(repl, source)
-    if not count or after == source:
+def _replace_bare_except(source: str, tree: ast.Module) -> tuple[str, str] | None:
+    bare_lines = {
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ExceptHandler) and node.type is None
+    }
+    if not bare_lines:
         return None
+    lines = source.splitlines(keepends=True)
+    changed = 0
+    for idx in bare_lines:
+        if 1 <= idx <= len(lines):
+            updated = re.sub(
+                r"^([ \t]*)except\s*:",
+                r"\1except Exception:",
+                lines[idx - 1],
+                count=1,
+            )
+            if updated != lines[idx - 1]:
+                lines[idx - 1] = updated
+                changed += 1
+    if not changed:
+        return None
+    after = "".join(lines)
     try:
         ast.parse(after)
     except SyntaxError:
         return None
-    return after, f"Replace {count} bare `except:` clause(s) with `except Exception:`."
+    return after, f"Replace {changed} bare `except:` clause(s) with `except Exception:`."
+
+
+def _defines_dunder_all(tree: ast.Module) -> bool:
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            if any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets):
+                return True
+        elif isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name) and node.target.id == "__all__":
+                return True
+    return False
+
+
+def _collect_referenced_names(tree: ast.Module) -> set[str]:
+    names: set[str] = set()
+    import_nodes = {
+        id(node) for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+    }
+
+    def add_annotation_names(ann) -> None:
+        if ann is None:
+            return
+        if isinstance(ann, ast.Constant) and isinstance(ann.value, str):
+            names.update(re.findall(r"\b[A-Za-z_][A-Za-z_0-9]*\b", ann.value))
+        else:
+            for sub in ast.walk(ann):
+                if isinstance(sub, ast.Name):
+                    names.add(sub.id)
+                elif isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                    names.update(re.findall(r"\b[A-Za-z_][A-Za-z_0-9]*\b", sub.value))
+
+    for node in ast.walk(tree):
+        if id(node) in import_nodes:
+            continue
+        if isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.arg):
+            add_annotation_names(node.annotation)
+        elif isinstance(node, ast.AnnAssign):
+            add_annotation_names(node.annotation)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            add_annotation_names(node.returns)
+    return names
+
+
+def _remove_unused_imports(source: str, path: str, tree: ast.Module) -> tuple[str, str] | None:
+    if Path(path).name == "__init__.py" or _defines_dunder_all(tree):
+        return None
+    lines = source.splitlines()
+    used = _collect_referenced_names(tree)
+    to_remove: list[tuple[int, str]] = []
+    for node in tree.body:
+        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if node.end_lineno is None or node.lineno != node.end_lineno:
+            continue
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            continue
+        if len(node.names) != 1:
+            continue
+        alias = node.names[0]
+        if alias.name == "*":
+            continue
+        raw_line = lines[node.lineno - 1]
+        if "# noqa" in raw_line or "# type: ignore" in raw_line:
+            continue
+        bound = alias.asname or alias.name.split(".")[0]
+        if bound not in used:
+            to_remove.append((node.lineno, bound))
+    if not to_remove:
+        return None
+    after = _remove_lines(source, {ln for ln, _ in to_remove})
+    try:
+        ast.parse(after)
+    except SyntaxError:
+        return None
+    summary = ", ".join(f"{name} (L{ln})" for ln, name in to_remove[:5])
+    return after, f"Remove unused top-level import(s): {summary}."
 
 
 def _check_file(path: str, body: str, rejected: set[tuple[str, str]]) -> list[Improvement]:
@@ -113,8 +206,13 @@ def _check_file(path: str, body: str, rejected: set[tuple[str, str]]) -> list[Im
         except Exception:
             pass
 
+    try:
+        tree = ast.parse(body)
+    except SyntaxError:
+        return found
+
     if (path, "duplicate_import") not in rejected:
-        res = _remove_duplicate_imports(body)
+        res = _remove_duplicate_imports(body, tree)
         if res is not None:
             after, note = res
             found.append(
@@ -128,13 +226,27 @@ def _check_file(path: str, body: str, rejected: set[tuple[str, str]]) -> list[Im
             )
 
     if (path, "bare_except") not in rejected:
-        res = _replace_bare_except(body)
+        res = _replace_bare_except(body, tree)
         if res is not None:
             after, note = res
             found.append(
                 Improvement(
                     path=path,
                     rule="bare_except",
+                    summary=note,
+                    before=body,
+                    after=after,
+                )
+            )
+
+    if (path, "unused_import") not in rejected:
+        res = _remove_unused_imports(body, path, tree)
+        if res is not None:
+            after, note = res
+            found.append(
+                Improvement(
+                    path=path,
+                    rule="unused_import",
                     summary=note,
                     before=body,
                     after=after,
@@ -156,6 +268,20 @@ def scan_improvements(project, rejected: set[tuple[str, str]] | None = None) -> 
             continue
         items.extend(_check_file(path, doc.body, skip))
     return items
+
+
+def run_quick_eval(project) -> dict[str, object]:
+    """Inspect available local eval/test entrypoints without running arbitrary code."""
+    root = Path(getattr(project, "root", "."))
+    has_evals = (root / "evals" / "run_evals.py").is_file()
+    tests_dir = root / "tests"
+    test_count = len(list(tests_dir.glob("test_*.py"))) if tests_dir.is_dir() else 0
+    return {
+        "has_evals": has_evals,
+        "test_files": test_count,
+        "eval_command": "python evals/run_evals.py" if has_evals else "",
+        "test_command": "python -m unittest discover tests" if test_count else "",
+    }
 
 
 @dataclass

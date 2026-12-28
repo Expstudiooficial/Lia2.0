@@ -1,4 +1,4 @@
-name: Build Cofriend 1.7.0
+name: Build Cofriend
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: cofriend-1-6-0
+  group: cofriend-build
   cancel-in-progress: false
 
 jobs:

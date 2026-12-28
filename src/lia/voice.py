@@ -58,11 +58,14 @@ def spoken(text):
 def phrases(text):
     words = spoken(text).split()
     chunk = []
+    first = True
     for word in words:
         chunk.append(word)
-        if len(" ".join(chunk)) >= 110 or word.endswith((".", "?", "!")):
+        limit = 65 if first else 100
+        if len(" ".join(chunk)) >= limit or word.endswith((".", "?", "!")):
             yield " ".join(chunk)
             chunk = []
+            first = False
     if chunk:
         yield " ".join(chunk)
 

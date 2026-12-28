@@ -9,6 +9,7 @@ from lia.project_blueprints import format_checklist, match_blueprint
 from lia.reasoning import Effort
 from lia.self_improve import PersistentSession, scan_improvements
 from lia.site_pages import page, prune_css
+from lia.systems_code import generate_systems
 from lia.site_builder import site_request
 from lia.deliberation import Turn
 from lia.voice import spoken
@@ -203,6 +204,62 @@ class BlueprintAndSiteTests(unittest.TestCase):
         self.assertEqual(seen, [("app.py", "duplicate_import"), ("app.py", "bare_except")])
         self.assertEqual(len(session.rejected), 2)
         self.assertTrue(session.task_items("Done"))
+
+    def test_ast_self_improve_ignores_strings_and_finds_unused_import(self):
+        class _Doc:
+            def __init__(self, body):
+                self.body = body
+
+        class _FakeProject:
+            def __init__(self, mapping):
+                self._files = dict(mapping)
+                self.files = list(mapping)
+
+            def read(self, name):
+                return _Doc(self._files[name])
+
+        proj = _FakeProject(
+            {
+                "tmpl.py": (
+                    'import os\n'
+                    'EXAMPLE = """\n'
+                    'import os\n'
+                    'try:\n'
+                    '    pass\n'
+                    'except:\n'
+                    '    pass\n'
+                    '"""\n'
+                    'def get_name():\n'
+                    '    return os.name + EXAMPLE\n'
+                ),
+                "unused.py": "import math\nimport sys\nprint(sys.version)\n",
+            }
+        )
+        items = scan_improvements(proj)
+        self.assertEqual([(it.path, it.rule) for it in items], [("unused.py", "unused_import")])
+        self.assertNotIn("import math", items[0].after)
+        self.assertIn("import sys", items[0].after)
+
+    def test_systems_code_and_blueprints(self):
+        for prompt, fence in (
+            ("write a prime checker in c", "```c"),
+            ("write fibonacci in c++", "```cpp"),
+            ("implement binary search in rust", "```rust"),
+            ("make an http server in go", "```go"),
+            ("write binary search in typescript", "```ts"),
+        ):
+            with self.subTest(prompt=prompt):
+                ans = generate_systems(prompt, prompt, {}, Turn(Effort.AUTO))
+                self.assertIsNotNone(ans)
+                self.assertIn(fence, ans.text)
+
+        bp_rs = match_blueprint("scaffold a rust project")
+        self.assertIsNotNone(bp_rs)
+        self.assertEqual([n for n, _ in bp_rs.files], ["Cargo.toml", "src/main.rs", "README.md"])
+
+        bp_cpp = match_blueprint("create a c++ project")
+        self.assertIsNotNone(bp_cpp)
+        self.assertEqual([n for n, _ in bp_cpp.files], ["main.cpp", "Makefile", "README.md"])
 
 
 if __name__ == "__main__":
