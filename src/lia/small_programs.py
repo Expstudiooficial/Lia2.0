@@ -272,14 +272,14 @@ if __name__ == "__main__":
 
 if __name__ == "__main__":
     print(calculate(12, "*", 7))''', "Supports +, -, *, / with zero-division guard."),
-        (r"\bjson\b", "json_formatter", '''import json
+        (r"\bjson format(?:ter)?\b|\bpretty[- ]?print json\b|\bformat json\b", "json_formatter", '''import json
 
 def format_json(raw):
     return json.dumps(json.loads(raw), indent=2, sort_keys=True, ensure_ascii=False)
 
 if __name__ == "__main__":
     print(format_json('{"b":2,"a":1}'))''', "Pretty-prints and validates JSON text using the standard library."),
-        (r"\bcsv\b", "csv_reader", '''import csv
+        (r"\bcsv reader\b|\bread csv\b", "csv_reader", '''import csv
 from pathlib import Path
 
 def read_csv(path):

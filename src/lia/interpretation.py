@@ -820,8 +820,8 @@ def route(message, context, turn, kb, memory, cid):
 
         answer = (
             build_request(message, previous, state, turn, memory, cid)
-            or practical_and_guards(message, q, context, state, turn)
             or casual(message, context, previous, state, turn, memory)
+            or practical_and_guards(message, q, context, state, turn)
             or reference_query(message, previous, state, turn)
             or people(q, context, state, turn, message)
             or scene(q, context, state, turn)
