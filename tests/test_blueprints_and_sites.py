@@ -326,6 +326,77 @@ class BlueprintAndSiteTests(unittest.TestCase):
         self.assertEqual([(it.path, it.rule) for it in items], [("p.py", "redundant_pass")])
         self.assertNotIn("pass", items[0].after)
 
+    def test_raycaster_and_kanban_blueprints(self):
+        for prompt, fname in (
+            ("make a 3d raycaster game", "game.js"),
+            ("make a kanban board", "app.js"),
+        ):
+            with self.subTest(prompt=prompt):
+                bp = match_blueprint(prompt)
+                self.assertIsNotNone(bp)
+                files = dict(bp.files)
+                unused_cls, unused_ids = _unused_classes_and_ids(
+                    files["style.css"], files["index.html"], files[fname]
+                )
+                self.assertEqual(unused_cls, set())
+                self.assertEqual(unused_ids, set())
+                if shutil.which("node"):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        p = Path(tmp) / fname
+                        p.write_text(files[fname], encoding="utf-8")
+                        res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+                        self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_executable_generated_python_and_js(self):
+        from lia.small_programs import extra_program
+
+        def _code(ans, lang):
+            m = re.search(rf"```{lang}\s*\n(.*?)```", ans.text, flags=re.S)
+            self.assertIsNotNone(m, ans.text)
+            return m.group(1)
+
+        # Actually execute generated Python functions and assert real behavior.
+        ns = {}
+        exec(_code(extra_program("balanced parentheses checker", "python", {}, Turn(Effort.AUTO)), "python"), ns)
+        self.assertTrue(ns["is_balanced"]("({[]})"))
+        self.assertFalse(ns["is_balanced"]("([)]"))
+
+        ns = {}
+        exec(_code(extra_program("fibonacci generator", "python", {}, Turn(Effort.AUTO)), "python"), ns)
+        self.assertEqual(ns["fibonacci"](7), [0, 1, 1, 2, 3, 5, 8])
+
+        ns = {}
+        exec(_code(extra_program("longest common prefix", "python", {}, Turn(Effort.AUTO)), "python"), ns)
+        self.assertEqual(ns["longest_common_prefix"](["flower", "flow", "flight"]), "fl")
+
+        ns = {}
+        exec(_code(extra_program("chunk list", "python", {}, Turn(Effort.AUTO)), "python"), ns)
+        self.assertEqual(ns["chunk"]([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]])
+
+        ns = {}
+        exec(_code(extra_program("age calculator", "python", {}, Turn(Effort.AUTO)), "python"), ns)
+        from datetime import date
+        self.assertEqual(ns["calculate_age"](2000, 12, 28, today=date(2026, 12, 28)), 26)
+        self.assertEqual(ns["calculate_age"](2000, 12, 29, today=date(2026, 12, 28)), 25)
+
+        # Actually execute generated JavaScript functions via node -e.
+        if shutil.which("node"):
+            js_diff = _code(extra_program("array difference helper", "javascript", {}, Turn(Effort.AUTO)), "javascript")
+            res = subprocess.run(
+                ["node", "-e", js_diff + "\nconsole.log(JSON.stringify(arrayDifference([1,2,3,4],[2,4])));"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), "[1,3]")
+
+            js_store = _code(extra_program("state store mini", "javascript", {}, Turn(Effort.AUTO)), "javascript")
+            res = subprocess.run(
+                ["node", "-e", js_store + "\nconst s=createStore(1); let seen=[]; s.subscribe(v=>seen.push(v)); s.set(5); console.log(JSON.stringify([s.get(), seen]));"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), "[5,[5]]")
+
 
 if __name__ == "__main__":
     unittest.main()

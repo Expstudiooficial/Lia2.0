@@ -681,6 +681,29 @@ def practical_and_guards(message, q, context, state, turn):
             "unknown",
             0.95,
         )
+    # 3g. Generalizable transitive 2-step ordering solver (handles leading/inline notes like "Note 0: who is the tallest?").
+    ord_pairs = re.findall(
+        r"\b([A-Z][a-z]+)\s+is\s+(taller|faster|older|smarter|stronger|quicker|higher|larger|heavier|brighter|shorter|slower|younger|smaller|lighter)\s+than\s+([A-Z][a-z]+)\b",
+        message,
+    )
+    if len(ord_pairs) >= 2 and re.search(r"\bwho is (?:the )?\w+est\b", low_msg):
+        nodes: list[str] = []
+        after: dict[str, set[str]] = {}
+        before: dict[str, set[str]] = {}
+        for hi, _adj, lo in ord_pairs:
+            for x in (hi, lo):
+                if x not in nodes:
+                    nodes.append(x)
+                    after.setdefault(x, set())
+                    before.setdefault(x, set())
+            after[hi].add(lo)
+            before[lo].add(hi)
+        tops = [x for x in nodes if not before[x]]
+        bottoms = [x for x in nodes if not after[x]]
+        ask_low = bool(re.search(r"\bwho is (?:the )?(?:shortest|slowest|youngest|smallest|lightest|weakest|lowest|dimmest)\b", low_msg))
+        pick = bottoms if ask_low else tops
+        if len(pick) == 1:
+            return Answer(f"{pick[0]}.", "ordering", 0.94, ("Transitive comparison.",), pick[0])
     # 4. Everyday personal good news & activity invitations (never dictionary-lookup 'lia'/'hello'/'wanna').
     if re.search(r"\bi (?:just )?(?:got a new job|got promoted|passed my exam|graduated|got hired|won the match)\b", low_msg):
         return Answer(

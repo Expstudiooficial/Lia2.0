@@ -7,7 +7,7 @@ from .deliberation import Answer
 from .site_pages import build, COLORS
 from .site_widgets import WIDGETS
 
-SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|hru|hra|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal|todo app|notes app|music player|weather|profile|checkout|countdown|pricing table|contact form|login form|signup form|app)"
+SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|hru|hra|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|3d (?:game|shooter|engine|world|maze)|raycaster|fps game|gta(?: 6)?(?: clone)?|doom(?: clone)?|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal|todo app|notes app|music player|weather|profile|checkout|countdown|pricing table|contact form|login form|signup form|app)"
 ACTIONS = r"(?:code|write|make|build|put together|design|develop|create|generate|give|show|gimme|implement|program|draft|craft|spin up|napis|urob|sprav|vytvor|nakoduj|naprogramuj)"
 SECTIONS = {
     "wordcount": r"(?:word|character) (?:counter|count)",
@@ -22,6 +22,8 @@ SECTIONS = {
     "guess": r"number guessing game|guess (?:the |a )?number(?: game)?",
     "arena": r"fortnite|battle ?royale|arena (?:game|shooter)|2d shooter|shooter game|survival arena",
     "snake": r"snake(?: game)?|neon snake",
+    "raycaster": r"3d (?:game|shooter|engine|world|maze)|raycaster|fps game|gta(?: 6)?(?: clone)?|doom(?: clone)?",
+    "kanban": r"kanban(?: board)?|task board|scrum board",
     "testimonials": r"testimonials?|reviews?",
     "center": r"center(?:ed)?(?: the layout| layout)?",
     "contact": r"contact(?: section| info)?|get in touch|kontakt",
@@ -354,13 +356,13 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
     ):
         saved = None
     wants_game_widget = bool(
-        re.search(r"\b(?:game|hru|hra|fortnite|battle ?royale|arena|shooter|snake)\b", q)
+        re.search(r"\b(?:game|hru|hra|fortnite|battle ?royale|arena|shooter|snake|raycaster|gta|doom|3d)\b", q)
         and not re.search(r"\b(?:game studio|gaming (?:web)?site|game store|website for|site for)\b", q)
         and (action or demand)
     )
     wants_plain_site = bool(
         re.search(r"\b(?:website|web site|site|landing page|homepage|portfolio|blog)\b", q)
-        and not re.search(r"\b(?:arena|shooter|fortnite|battle ?royale|snake|game|hru|hra)\b", q)
+        and not re.search(r"\b(?:arena|shooter|fortnite|battle ?royale|snake|raycaster|gta|doom|game|hru|hra)\b", q)
     )
     if saved and not re.match(r"^(?:add|change|swap|remove|delete|drop|without|make it|turn it|put|keep|edit)\b", q):
         saved_feats = set(saved.get("features", ()))
@@ -452,6 +454,10 @@ def site_request(raw, text, prior, state, turn, *, in_code=False):
     if "arena" in keys:
         notes.append(
             "Playable 2D HTML5 Canvas Battle Royale prototype (local single-player with AI bots, shrinking storm, and loot crates — not a 3D multiplayer engine)."
+        )
+    if "raycaster" in keys:
+        notes.append(
+            "Playable offline retro 3D HTML5 Canvas Raycaster prototype (pure local JS math — not an AAA Unreal/GTA 3D engine)."
         )
     missing = [name for name, words in UNSUPPORTED.items() if wanted(q, words)]
     if missing:

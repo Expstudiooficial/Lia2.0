@@ -513,6 +513,179 @@ WIDGETS = {
   find("[data-restart]").onclick = reset;
   reset();""",
     ),
+    "raycaster": (
+        "Raycaster 3D",
+        """<p>Offline retro 3D HTML5 Canvas DDA raycaster prototype (pure local JS math — not an AAA Unreal/GTA 3D engine). Use WASD or Arrow keys to move and turn, collect cyan beacons.</p>
+      <div class="arena">
+        <div class="hud" aria-live="polite">
+          <span data-pos>Pos 1.5, 1.5</span>
+          <span data-orbs>Orbs 0/3</span>
+          <button type="button" data-restart>Restart</button>
+        </div>
+        <canvas width="640" height="360" aria-label="Raycaster 3D"></canvas>
+        <output class="status" aria-live="polite">Explore the 3D corridor and collect all 3 beacons.</output>
+      </div>""",
+        """const canvas = find("canvas"), ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const posEl = find("[data-pos]"), orbEl = find("[data-orbs]"), out = find(".status");
+  const MAP = [
+    "11111111",
+    "10000001",
+    "10110101",
+    "10000101",
+    "10100001",
+    "10101101",
+    "10000001",
+    "11111111",
+  ];
+  const keys = new Set();
+  let px, py, ang, orbs, found, last, raf = null;
+
+  function isWall(x, y) {
+    const mx = Math.floor(x), my = Math.floor(y);
+    return my < 0 || my >= MAP.length || mx < 0 || mx >= MAP[0].length || MAP[my][mx] === "1";
+  }
+
+  function reset() {
+    px = 1.5; py = 1.5; ang = 0.25;
+    orbs = [{ x: 6.5, y: 1.5, got: false }, { x: 4.5, y: 4.5, got: false }, { x: 6.5, y: 6.5, got: false }];
+    found = 0; last = performance.now();
+    out.value = "Explore the 3D corridor and collect all 3 beacons.";
+    syncHud();
+    if (!raf) raf = requestAnimationFrame(loop);
+  }
+
+  function syncHud() {
+    posEl.textContent = "Pos " + px.toFixed(1) + ", " + py.toFixed(1);
+    orbEl.textContent = "Orbs " + found + "/" + orbs.length;
+  }
+
+  function update(dt) {
+    if (keys.has("arrowleft") || keys.has("a")) ang -= 2.2 * dt;
+    if (keys.has("arrowright") || keys.has("d")) ang += 2.2 * dt;
+    const step = ((keys.has("arrowup") || keys.has("w") ? 1 : 0) - (keys.has("arrowdown") || keys.has("s") ? 1 : 0)) * 2.6 * dt;
+    if (step) {
+      const nx = px + Math.cos(ang) * step, ny = py + Math.sin(ang) * step;
+      if (!isWall(nx, py)) px = nx;
+      if (!isWall(px, ny)) py = ny;
+    }
+    for (const o of orbs) {
+      if (!o.got && Math.hypot(px - o.x, py - o.y) < 0.55) {
+        o.got = true; found++;
+        out.value = found === orbs.length ? "All 3 beacons collected! Click Restart to replay." : "Beacon collected (" + found + "/3)!";
+      }
+    }
+    syncHud();
+  }
+
+  function draw() {
+    const ceil = ctx.createLinearGradient(0, 0, 0, H / 2);
+    ceil.addColorStop(0, "#0f172a"); ceil.addColorStop(1, "#1e293b");
+    ctx.fillStyle = ceil; ctx.fillRect(0, 0, W, H / 2);
+    const flr = ctx.createLinearGradient(0, H / 2, 0, H);
+    flr.addColorStop(0, "#1f2937"); flr.addColorStop(1, "#090d16");
+    ctx.fillStyle = flr; ctx.fillRect(0, H / 2, W, H / 2);
+
+    const FOV = Math.PI / 3, COLS = 160, slice = W / COLS;
+    for (let i = 0; i < COLS; i++) {
+      const ray = ang - FOV / 2 + (i / COLS) * FOV;
+      const dx = Math.cos(ray), dy = Math.sin(ray);
+      let d = 0.05;
+      while (d < 12 && !isWall(px + dx * d, py + dy * d)) d += 0.04;
+      const perp = Math.max(0.1, d * Math.cos(ray - ang));
+      const h = Math.min(H, H / perp);
+      const shade = Math.max(35, Math.min(230, Math.round(235 - perp * 28)));
+      ctx.fillStyle = "rgb(" + Math.round(shade * 0.35) + "," + Math.round(shade * 0.65) + "," + shade + ")";
+      ctx.fillRect(i * slice, (H - h) / 2, slice + 1, h);
+    }
+
+    const mm = 12;
+    ctx.fillStyle = "rgba(15,23,42,0.78)";
+    ctx.fillRect(8, 8, MAP[0].length * mm, MAP.length * mm);
+    for (let y = 0; y < MAP.length; y++) {
+      for (let x = 0; x < MAP[y].length; x++) {
+        if (MAP[y][x] === "1") { ctx.fillStyle = "#64748b"; ctx.fillRect(8 + x * mm, 8 + y * mm, mm - 1, mm - 1); }
+      }
+    }
+    for (const o of orbs) {
+      if (!o.got) { ctx.fillStyle = "#38bdf8"; ctx.fillRect(8 + o.x * mm - 3, 8 + o.y * mm - 3, 6, 6); }
+    }
+    ctx.fillStyle = "#4ade80";
+    ctx.beginPath(); ctx.arc(8 + px * mm, 8 + py * mm, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fde047"; ctx.beginPath();
+    ctx.moveTo(8 + px * mm, 8 + py * mm);
+    ctx.lineTo(8 + (px + Math.cos(ang) * 0.9) * mm, 8 + (py + Math.sin(ang) * 0.9) * mm);
+    ctx.stroke();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    last = now; update(dt); draw();
+    raf = requestAnimationFrame(loop);
+  }
+
+  window.addEventListener("keydown", e => {
+    const k = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+    keys.add(k);
+  });
+  window.addEventListener("keyup", e => { keys.delete(e.key.toLowerCase()); });
+  find("[data-restart]").onclick = reset;
+  reset();""",
+    ),
+    "kanban": (
+        "Kanban Board",
+        """<form class="bar" data-kform>
+        <label>New task <input maxlength="120" required autocomplete="off" placeholder="Ship feature…"></label>
+        <button type="submit">Add</button>
+      </form>
+      <div class="kanban">
+        <div class="col" data-col="todo"><h3>To Do <span data-count>0</span></h3><div class="cards"></div></div>
+        <div class="col" data-col="doing"><h3>In Progress <span data-count>0</span></h3><div class="cards"></div></div>
+        <div class="col" data-col="done"><h3>Done <span data-count>0</span></h3><div class="cards"></div></div>
+      </div>""",
+        """const cols = ["todo", "doing", "done"];
+  const lists = Object.fromEntries(cols.map(c => [c, find("[data-col='" + c + "'] .cards")]));
+  const counts = Object.fromEntries(cols.map(c => [c, find("[data-col='" + c + "'] [data-count]")]));
+  const form = find("[data-kform]"), input = find("input");
+
+  function sync() {
+    for (const c of cols) counts[c].textContent = String(lists[c].children.length);
+  }
+
+  function addCard(title, colKey) {
+    const card = document.createElement("article");
+    const h = document.createElement("h3"); h.textContent = title;
+    const bar = document.createElement("div"); bar.className = "bar";
+    const move = (label, dir) => {
+      const btn = document.createElement("button"); btn.type = "button"; btn.textContent = label;
+      btn.onclick = () => {
+        const cur = cols.findIndex(c => lists[c].contains(card));
+        const nxt = cur + dir;
+        if (nxt >= 0 && nxt < cols.length) { lists[cols[nxt]].append(card); sync(); }
+      };
+      return btn;
+    };
+    const del = document.createElement("button"); del.type = "button"; del.textContent = "Remove";
+    del.onclick = () => { card.remove(); sync(); };
+    bar.append(move("←", -1), move("→", 1), del);
+    card.append(h, bar);
+    lists[colKey].append(card);
+    sync();
+  }
+
+  form.onsubmit = e => {
+    e.preventDefault();
+    const val = input.value.trim();
+    if (!val) return;
+    addCard(val, "todo");
+    input.value = "";
+    input.focus();
+  };
+  addCard("Plan scope", "done");
+  addCard("Build UI", "doing");
+  addCard("Test app", "todo");""",
+    ),
 }
 
 

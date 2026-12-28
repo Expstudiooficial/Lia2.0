@@ -268,6 +268,8 @@ ul { padding-left:0 }
 .arena { display:grid; gap:12px }
 .arena canvas { width:100%; height:auto; border-radius:16px; border:1px solid color-mix(in srgb,var(--ink) 28%,transparent); background:#2b4a36; cursor:crosshair }
 .hud { display:flex; align-items:center; gap:12px; flex-wrap:wrap; font:600 .9rem ui-monospace,monospace }
+.kanban { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:16px; margin-top:20px }
+.col { border:1px solid color-mix(in srgb,var(--ink) 24%,transparent); border-radius:16px; padding:14px }
 dialog { max-width:min(480px,92vw); width:100%; border:1px solid color-mix(in srgb,var(--ink) 28%,transparent); border-radius:20px; padding:26px; background:var(--paper); color:var(--ink) }
 dialog::backdrop { background:rgba(0,0,0,.55) }
 dialog button { margin-top:20px }

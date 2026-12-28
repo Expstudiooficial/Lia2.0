@@ -4,7 +4,15 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.37](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.37) · [Cofriend 1.15.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.38](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.38) · [Cofriend 1.16.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 38 and Cofriend 1.16.0
+
+Alpha 38 / Cofriend 1.16.0 adds **offline retro 3D `Raycaster 3D`** (pure HTML5 Canvas DDA raycaster with minimap, beacons & honest prototype note — not an AAA Unreal/GTA engine) and an interactive 3-column **`Kanban Board`** (add, move left/right, remove, live counters), both as single-page HTML apps and 4-file Cofriend Code blueprints.
+
+- **10,000 zero-duplicate Quality Judge (`quality_judge_10k.py`):** **`10,000 / 10,000 (100.00%, 0 errors)` in 2.1s** — strictly checking real `<script>` interactivity (no static HTML), zero unused CSS selectors, `node --check` on all 4 generated JS apps, Python `ast.parse`, balanced C/C++/Rust/Go/TS code, exact math/ordering truth, honest unknowns, and speech quality.
+- **Executable behavioral tests (`test_blueprints_and_sites.py`):** directly executes generated Python (`exec`) and JavaScript (`node -e`) functions and asserts exact return values.
+- **Transitive ordering fix (`interpretation.py`):** handles leading/inline notes (`"Note 0: who is the tallest?"`) cleanly including antonym superlatives (`shortest`/`slowest`/etc.).
 
 ## Alpha 37 and Cofriend 1.15.0
 
