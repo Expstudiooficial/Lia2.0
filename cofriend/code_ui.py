@@ -15,6 +15,7 @@ import flet as ft
 from .project_space import ProjectSpace, inspect_file, redact, SENSITIVE
 from .project_actions import ACTIONS, Runner, plan
 from .project_blueprints import match_blueprint, format_checklist
+from .project_upgrades import plan_upgrade, unsupported_upgrade_hint
 from .self_improve import PersistentSession
 from .shell_ui import icon
 
@@ -1636,6 +1637,8 @@ def project_request(shell, message):
     )
     persistent_stop = verb in ("stop persistent", "stop self improve", "stop self-improve")
     blueprint = match_blueprint(q)
+    upgrade = plan_upgrade(project, q) if project else None
+    upgrade_hint = None if upgrade else (unsupported_upgrade_hint(project, q) if project else None)
     if not (
         edit
         or select
@@ -1644,6 +1647,8 @@ def project_request(shell, message):
         or review
         or run
         or blueprint
+        or upgrade
+        or upgrade_hint
         or persistent_start
         or persistent_stop
         or explicit
@@ -1763,6 +1768,43 @@ def project_request(shell, message):
                     + ", ".join(c.name for c in proposal.edits)
                     + ") in the editor. No files changed yet."
                 )
+        elif upgrade:
+            if panel.dirty():
+                raise ValueError(
+                    "Review unsaved buffers in the editor before applying an upgrade."
+                )
+            panel.show_tasks(upgrade.title, upgrade.tasks)
+            edits = [
+                (
+                    project.read(name, new=name not in project.files),
+                    content,
+                    note,
+                )
+                for name, content, note in upgrade.edits
+            ]
+            proposal = project.propose(edits)
+            checklist = "Tasks:\n" + "\n".join(
+                f"- [x] {label}" for _, label in upgrade.tasks
+            )
+
+            def followup(body):
+                if panel.access != "ask":
+                    post(f"{upgrade.summary}\n\n{checklist}\n\n{body}")
+                elif panel.current() and panel.project is project:
+                    msg = redact(body)
+                    mid = a.engine.memory.add_message(chat, "lia", msg)
+                    a._add_bubble("lia", msg, time.time(), message_id=mid)
+
+            shell.code_view(True)
+            if not panel.confirm(proposal, report=followup):
+                post(
+                    f"{upgrade.summary}\n\n{checklist}\n\n"
+                    "Review the proposed changes ("
+                    + ", ".join(c.name for c in proposal.edits)
+                    + ") in the editor. No files changed yet."
+                )
+        elif upgrade_hint:
+            post(upgrade_hint)
         elif not panel.active:
             post("Open a file in the editor first.")
         elif review:

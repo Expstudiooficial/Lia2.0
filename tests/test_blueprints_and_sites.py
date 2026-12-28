@@ -397,6 +397,83 @@ class BlueprintAndSiteTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(res.stdout.strip(), "[5,[5]]")
 
+    def test_project_upgrades_with_node_check(self):
+        from lia.project_upgrades import plan_upgrade, unsupported_upgrade_hint
+
+        class _Doc:
+            def __init__(self, name, body):
+                self.name = name
+                self.body = body
+
+        class _FakeProject:
+            def __init__(self, mapping):
+                self._files = dict(mapping)
+                self.files = list(mapping)
+
+            def read(self, name):
+                return _Doc(name, self._files[name])
+
+            def apply_plan(self, up):
+                for rel_path, new_body, _note in up.edits:
+                    self._files[rel_path] = new_body
+                    if rel_path not in self.files:
+                        self.files.append(rel_path)
+
+        bp = match_blueprint("make me a fortnite clone")
+        self.assertIsNotNone(bp)
+        proj = _FakeProject(dict(bp.files))
+
+        requests = [
+            "can you add in abilities?",
+            "add sound effects",
+            "add pause menu",
+            "add cover walls",
+            "add more bots",
+            "add high score",
+        ]
+        for req in requests:
+            with self.subTest(request=req):
+                up = plan_upgrade(proj, req)
+                self.assertIsNotNone(up, f"Expected upgrade plan for {req!r}")
+                proj.apply_plan(up)
+                if shutil.which("node"):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        p = Path(tmp) / "game.js"
+                        p.write_text(proj.read("game.js").body, encoding="utf-8")
+                        res = subprocess.run(
+                            ["node", "--check", str(p)],
+                            capture_output=True,
+                            text=True,
+                        )
+                        self.assertEqual(res.returncode, 0, f"{req}: {res.stderr}")
+
+        # Verify expected markers exist after all 6 upgrades.
+        js = proj.read("game.js").body
+        html = proj.read("index.html").body
+        self.assertIn("shieldSurgeCd", js)
+        self.assertIn("function playTone(", js)
+        self.assertIn("let paused = false;", js)
+        self.assertIn("const walls =", js)
+        self.assertIn("for (let i = 0; i < 16; i++)", js)
+        self.assertIn("lia_arena_best", js)
+        self.assertIn("data-abilities", html)
+        self.assertIn("data-best", html)
+
+        # Idempotency: requesting abilities again returns None and gives a helpful hint.
+        self.assertIsNone(plan_upgrade(proj, "can you add in abilities?"))
+        hint = unsupported_upgrade_hint(proj, "can you add in abilities?")
+        self.assertIsNotNone(hint)
+        self.assertIn("Abilities are already installed", hint)
+        self.assertNotIn("can't verify", hint.lower())
+
+        # Unsupported feature request returns a project-aware hint instead of fact-check fallback.
+        self.assertIsNone(plan_upgrade(proj, "add multiplayer voice chat"))
+        mp_hint = unsupported_upgrade_hint(proj, "add multiplayer voice chat")
+        self.assertIsNotNone(mp_hint)
+        self.assertIn("game.js", mp_hint)
+        self.assertIn("index.html", mp_hint)
+        self.assertNotIn("can't verify", mp_hint.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

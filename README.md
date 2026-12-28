@@ -4,7 +4,14 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.39](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.39) · [Cofriend 1.17.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.40](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.40) · [Cofriend 1.18.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 40 and Cofriend 1.18.0
+
+Alpha 40 / Cofriend 1.18.0 fixes the Cofriend Code follow-up routing bug where requests like `"can you add in abilities?"` triggered the fact-checking fallback (`"I can't verify that from what I have"`) instead of editing the open project.
+
+- **Iterative Project Feature Upgrades (`src/lia/project_upgrades.py`):** patches the open `Storm Arena 2D` project's real `game.js` / `index.html` with live Task Checklists and diff previews: **abilities** (`Q` Shield Surge, `E` Storm Nova, `R` Rapid Overdrive; `Shift` dash already built in), **sound effects** (Web Audio API), **pause menu** (`P` / `Escape`), **cover walls**, **more bots** (`8 → 16`), and **high score** (`localStorage`). Every upgraded `game.js` passes `node --check` in `test_project_upgrades_with_node_check`.
+- **Project-aware fallback hints:** unsupported follow-up add/change requests now name the open files and list available upgrades instead of asking for a source to fact-check.
 
 ## Alpha 39 and Cofriend 1.17.0
 
