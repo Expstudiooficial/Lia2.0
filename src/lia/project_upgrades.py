@@ -360,38 +360,145 @@ def _apply_generic_ops(b: _PlanBuilder, raw: str, q: str, active_file: str | Non
                 b.set(target_js, b.files[target_js].rstrip() + snippet, "Wire dark-mode toggle.")
             b.add_step("Add dark mode toggle", "- Added a **Theme ◐** dark-mode toggle button and handler.")
 
-    # 6. Add a real Python or JS utility function into active_file
-    m_fn = re.search(
-        r"\b(?:add|write|append|insert)\s+(?:a\s+)?(?:(python|js|javascript)\s+)?function\s+(?:for\s+|to\s+|called\s+)?([a-zA-Z0-9_ ]{2,40})",
-        raw.strip().rstrip(".!?"),
-        re.I,
-    )
-    if m_fn and active_file and active_file in b.files:
+    # 6. Add a real Python or JS utility function, class, state machine, or pipeline into active_file
+    if active_file and active_file in b.files:
         ext = Path(active_file).suffix.lower()
         lang = "python" if ext == ".py" else ("javascript" if ext in (".js", ".mjs") else None)
         if lang:
-            topic = m_fn.group(2).strip().lower()
-            ans = extra_program(topic, lang, {}, Turn(Effort.AUTO))
-            if ans:
-                m_code = re.search(rf"```{lang}\s*\n(.*?)```", ans.text, flags=re.S)
-                if m_code:
-                    code = m_code.group(1).strip()
-                    valid = True
-                    if lang == "python":
-                        try:
-                            ast.parse(code)
-                        except SyntaxError:
-                            valid = False
-                    if valid and code not in b.files[active_file]:
+            m_fn = re.search(
+                r"\b(?:add|write|append|insert)\s+(?:a\s+)?(?:(python|js|javascript)\s+)?function\s+(?:for\s+|to\s+|called\s+)?([a-zA-Z0-9_ ]{2,40})",
+                raw.strip().rstrip(".!?"),
+                re.I,
+            )
+            added = False
+            if m_fn and "taking" not in q and "that " not in q:
+                topic = m_fn.group(2).strip().lower()
+                ans = extra_program(topic, lang, {}, Turn(Effort.AUTO))
+                if ans:
+                    m_code = re.search(rf"```{lang}\s*\n(.*?)```", ans.text, flags=re.S)
+                    if m_code:
+                        code = m_code.group(1).strip()
+                        valid = True
+                        if lang == "python":
+                            try:
+                                ast.parse(code)
+                            except SyntaxError:
+                                valid = False
+                        if valid and code not in b.files[active_file]:
+                            b.set(
+                                active_file,
+                                b.files[active_file].rstrip() + "\n\n" + code + "\n",
+                                f"Append {lang} helper for {topic}.",
+                            )
+                            b.add_step(
+                                f"Add {topic} helper to {active_file}",
+                                f"- Appended real **{lang}** function for **`{topic}`** into `{active_file}`.",
+                            )
+                            added = True
+            if not added and re.search(r"\b(?:function|class|dataclass|state machine|pipeline)\b", q):
+                from .code_synth import synthesize_code
+
+                synth = synthesize_code(raw, lang)
+                if synth:
+                    sym, code, note = synth
+                    if code.strip() not in b.files[active_file]:
                         b.set(
                             active_file,
-                            b.files[active_file].rstrip() + "\n\n" + code + "\n",
-                            f"Append {lang} helper for {topic}.",
+                            b.files[active_file].rstrip() + "\n\n" + code.strip() + "\n",
+                            f"Synthesize {sym} into {active_file}.",
                         )
                         b.add_step(
-                            f"Add {topic} helper to {active_file}",
-                            f"- Appended real **{lang}** function for **`{topic}`** into `{active_file}`.",
+                            f"Synthesize {sym} in {active_file}",
+                            f"- {note} Appended directly to `{active_file}`.",
                         )
+
+    # 7. Arbitrary custom HUD stat counter (any HTML + JS project with .hud)
+    m_stat = re.search(
+        r"\b(?:add|create|include)\s+(?:a\s+)?([a-zA-Z][a-zA-Z0-9_ ]{1,24}?)\s+(?:counter|stat|meter|bar)(?:\s+(?:starting\s+at|at|=)\s+(-?\d+))?\b",
+        raw,
+        re.I,
+    )
+    if m_stat and "index.html" in b.files and 'class="hud"' in b.files["index.html"]:
+        label = m_stat.group(1).strip().title()
+        slug = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
+        init_val = int(m_stat.group(2)) if m_stat.group(2) else 0
+        if slug and f"data-stat-{slug}" not in b.files["index.html"]:
+            html = b.files["index.html"]
+            span = f'<span data-stat-{slug}>{label} {init_val}</span>'
+            html = html.replace('<button type="button" data-restart>', span + '\n          <button type="button" data-restart>', 1)
+            b.set("index.html", html, f"Add custom HUD stat counter '{label}'.")
+            target_js = "game.js" if "game.js" in b.files else ("app.js" if "app.js" in b.files else None)
+            if target_js:
+                snippet = (
+                    f'\n(() => {{ window.__liaStats = window.__liaStats || {{}}; '
+                    f'window.__liaStats["{slug}"] = {init_val}; '
+                    f'const el = document.querySelector("[data-stat-{slug}]"); '
+                    f'window.setStat_{slug} = v => {{ window.__liaStats["{slug}"] = v; if (el) el.textContent = "{label} " + v; }}; }})();\n'
+                )
+                b.set(target_js, b.files[target_js].rstrip() + snippet, f"Wire HUD stat '{label}'.")
+            b.add_step(f"Add '{label}' HUD stat", f"- Added custom HUD stat **`{label}`** (initial `{init_val}`) with `window.setStat_{slug}(v)`.")
+
+    # 8. Arbitrary custom keybind action on Arena game.js
+    m_key = re.search(
+        r"\bbind\s+key\s+([a-zA-Z])\s+to\s+(heal|restore hp|boost shield|shield|spawn loot|loot|teleport)(?:\s+(\d+))?\b",
+        raw,
+        re.I,
+    )
+    if m_key and "game.js" in b.files and "player" in b.files["game.js"]:
+        key = m_key.group(1).lower()
+        act = m_key.group(2).lower()
+        amt = int(m_key.group(3)) if m_key.group(3) else 25
+        marker = f"liaKey_{key}"
+        js = b.files["game.js"]
+        if marker not in js and '    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;' in js:
+            if "heal" in act or "hp" in act:
+                body = f'if (k === "{key}" && !over) {{ /* {marker} */ player.hp = Math.min(200, player.hp + {amt}); out.value = "Healed +{amt} HP!"; syncHud(); }}'
+            elif "shield" in act:
+                body = f'if (k === "{key}" && !over) {{ /* {marker} */ player.sh = Math.min(200, player.sh + {amt}); out.value = "+{amt} Shield!"; syncHud(); }}'
+            elif "loot" in act:
+                body = f'if (k === "{key}" && !over) {{ /* {marker} */ spawnLoot(3); out.value = "Spawned 3 loot crates!"; }}'
+            else:
+                body = f'if (k === "{key}" && !over) {{ /* {marker} */ player.x = clamp(storm.x + (Math.random()-0.5)*storm.r*0.8, 30, W-30); player.y = clamp(storm.y + (Math.random()-0.5)*storm.r*0.8, 30, H-30); out.value = "Teleported!"; }}'
+            js = js.replace(
+                '    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;',
+                '    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;\n    ' + body,
+                1,
+            )
+            b.set("game.js", js, f"Bind key {key.upper()} to {act}.")
+            b.add_step(f"Bind key {key.upper()} → {act}", f"- Bound key **`{key.upper()}`** to **`{act}`**.")
+
+    # 9. Arbitrary custom HTML section or interactive button
+    m_sec = re.search(
+        r"\b(?:add|create)\s+(?:a\s+)?section\s+(?:called|named|titled)\s+[\"']?([a-zA-Z0-9 _-]{2,40})[\"']?",
+        raw,
+        re.I,
+    )
+    if m_sec and "index.html" in b.files and "</main>" in b.files["index.html"]:
+        sec_title = m_sec.group(1).strip()
+        sec_id = re.sub(r"[^a-z0-9]+", "-", sec_title.lower()).strip("-") or "custom"
+        html = b.files["index.html"]
+        if f'id="{sec_id}"' not in html:
+            section = f'    <section id="{sec_id}" class="widget">\n      <h2>{sec_title}</h2>\n      <p>{sec_title} section.</p>\n    </section>\n  </main>'
+            b.set("index.html", html.replace("  </main>", section, 1), f"Add section '{sec_title}'.")
+            b.add_step(f"Add '{sec_title}' section", f"- Added semantic HTML `<section id=\"{sec_id}\">` titled **`{sec_title}`**.")
+
+    m_btn = re.search(
+        r"\b(?:add|create)\s+(?:a\s+)?button\s+(?:called|named|labeled)\s+[\"']?([a-zA-Z0-9 _-]{2,32})[\"']?",
+        raw,
+        re.I,
+    )
+    if m_btn and "index.html" in b.files and "</main>" in b.files["index.html"]:
+        btn_label = m_btn.group(1).strip()
+        btn_id = "btn-" + (re.sub(r"[^a-z0-9]+", "-", btn_label.lower()).strip("-") or "action")
+        html = b.files["index.html"]
+        if f'id="{btn_id}"' not in html:
+            markup = f'    <button type="button" id="{btn_id}">{btn_label}</button>\n  </main>'
+            b.set("index.html", html.replace("  </main>", markup, 1), f"Add button '{btn_label}'.")
+            target_js = "game.js" if "game.js" in b.files else ("app.js" if "app.js" in b.files else None)
+            if target_js:
+                snippet = f'\n(() => {{ const btn = document.getElementById("{btn_id}"); if (btn) btn.onclick = () => {{ const out = document.querySelector(".status, output"); if (out) out.value = "{btn_label} clicked"; }}; }})();\n'
+                b.set(target_js, b.files[target_js].rstrip() + snippet, f"Wire click handler for '{btn_label}'.")
+            b.add_step(f"Add '{btn_label}' button", f"- Added interactive button **`{btn_label}`** (`#{btn_id}`).")
 
 
 # ---------------------------------------------------------------------------

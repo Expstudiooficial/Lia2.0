@@ -4,7 +4,18 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.41](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.41) · [Cofriend 1.19.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.42](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.42) · [Cofriend 1.20.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 42 and Cofriend 1.20.0
+
+Alpha 42 / Cofriend 1.20.0 adds **`src/lia/code_synth.py`** — a pure-stdlib **Compositional NTOC Code & Feature Synthesizer** wired into both LIA chat/CLI (`small_programs.py`) and Cofriend Code (`project_upgrades.py`):
+
+- **Arbitrary classes / dataclasses + CRUD stores** with user-chosen names and fields (`validate()`, `to_dict`/`toJSON`, `from_dict`/`fromJSON`, optional `<Name>Store`).
+- **Arbitrary finite state machines** with validated transitions, `.history`, and `.reset()`.
+- **Arbitrary chained data-pipeline functions** (filter, transform, deduplicate, sort, slice, aggregate) in Python and JavaScript.
+- **Arbitrary safe math formula functions** (AST-restricted to arithmetic over declared parameters — rejects arbitrary imports/calls).
+- **Arbitrary Cofriend Code features:** custom HUD stat counters, custom keybind actions, custom HTML sections/buttons, and direct synthesis into the active `.py`/`.js` file.
+- **Verified:** **`1,000,000 / 1,000,000 (100.00%, 37.22s, 26,870 tests/sec)`** compositional synthesis stress suite + **1,000/1,000 Python `ast.parse`+`exec`** + **500/500 JS `node` execution** + **61/61** unit tests + **`364/364`** evals.
 
 ## Alpha 41 and Cofriend 1.19.0
 

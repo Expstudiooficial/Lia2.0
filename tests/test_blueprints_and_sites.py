@@ -528,6 +528,131 @@ class BlueprintAndSiteTests(unittest.TestCase):
         self.assertIn("index.html", mp_hint)
         self.assertNotIn("can't verify", mp_hint.lower())
 
+    def test_compositional_code_and_feature_synthesis(self):
+        import ast
+        from lia.code_synth import synthesize_code
+        from lia.project_upgrades import plan_upgrade
+
+        # 1. Python chained pipeline (exec + exact output)
+        sym, code, _ = synthesize_code(
+            "write a python function clean_scores taking scores that filters > 50, doubles each, sorts descending, and returns top 2",
+            "python",
+        )
+        self.assertEqual(sym, "clean_scores")
+        ns = {}
+        exec(code, ns)
+        self.assertEqual(ns["clean_scores"]([10, 60, 80, 70]), [160, 140])
+
+        # 2. JS chained pipeline (node -e + exact output)
+        if shutil.which("node"):
+            sym, code, _ = synthesize_code(
+                "write a js function cleanScores taking nums that filters even, squares each, and sums",
+                "javascript",
+            )
+            self.assertEqual(sym, "cleanScores")
+            res = subprocess.run(
+                ["node", "-e", code + "\nconsole.log(cleanScores([1,2,3,4]));"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), "20")
+
+        # 3. Arbitrary class + CRUD store
+        sym, code, _ = synthesize_code(
+            "create a python class Rocket with name, thrust, fuel and store",
+            "python",
+        )
+        self.assertEqual(sym, "Rocket")
+        ns = {}
+        exec(code, ns)
+        store = ns["RocketStore"]()
+        rid = store.add(ns["Rocket"](name="Saturn", thrust=3400, fuel=90))
+        self.assertEqual(rid, 1)
+        self.assertEqual(store.find_by_name("Saturn")[0].to_dict()["thrust"], 3400)
+
+        # 4. Arbitrary finite state machine (Python exec + JS node -e)
+        sym, code, _ = synthesize_code(
+            "create a python state machine OrderFlow with states draft, paid, shipped, delivered",
+            "python",
+        )
+        self.assertEqual(sym, "OrderFlow")
+        ns = {}
+        exec(code, ns)
+        sm = ns["OrderFlow"]()
+        self.assertEqual(sm.transition("paid"), "paid")
+        with self.assertRaises(ValueError):
+            sm.transition("delivered")
+
+        if shutil.which("node"):
+            sym, code, _ = synthesize_code(
+                "create a js state machine OrderFlow with states draft, paid, shipped",
+                "javascript",
+            )
+            res = subprocess.run(
+                ["node", "-e", code + "\nconst s=new OrderFlow(); console.log(s.transition('paid'));"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout.strip(), "paid")
+
+        # 5. Arbitrary safe math formula function (Python + JS)
+        sym, code, _ = synthesize_code(
+            "write a python function net_price taking price, tax, discount that returns price * (1 + tax) - discount",
+            "python",
+        )
+        ns = {}
+        exec(code, ns)
+        self.assertAlmostEqual(ns["net_price"](100, 0.2, 10), 110.0)
+        # Ensure unsafe expression is rejected
+        self.assertIsNone(
+            synthesize_code("write a python function bad taking x that returns __import__('os').system('id')", "python")
+        )
+
+        # 6. Cofriend Code arbitrary feature synthesis on Storm Arena 2D
+        class _Doc:
+            def __init__(self, name, body):
+                self.name = name
+                self.body = body
+
+        class _FakeProject:
+            def __init__(self, mapping):
+                self._files = dict(mapping)
+                self.files = list(mapping)
+
+            def read(self, name):
+                return _Doc(name, self._files[name])
+
+            def apply_plan(self, up):
+                for rel_path, new_body, _note in up.edits:
+                    self._files[rel_path] = new_body
+                    if rel_path not in self.files:
+                        self.files.append(rel_path)
+
+        arena = _FakeProject(dict(match_blueprint("make me a fortnite clone").files))
+        for req in (
+            "add a mana counter starting at 100",
+            "bind key f to heal 30",
+            "add a section called Credits",
+            "create file utils.py",
+        ):
+            up = plan_upgrade(arena, req)
+            self.assertIsNotNone(up, f"Expected plan for {req!r}")
+            arena.apply_plan(up)
+        up_cls = plan_upgrade(arena, "add a class Enemy with name, hp, damage", active_file="utils.py")
+        self.assertIsNotNone(up_cls)
+        arena.apply_plan(up_cls)
+        ast.parse(arena.read("utils.py").body)
+        self.assertIn("data-stat-mana", arena.read("index.html").body)
+        self.assertIn("liaKey_f", arena.read("game.js").body)
+        self.assertIn('id="credits"', arena.read("index.html").body)
+        self.assertIn("class Enemy:", arena.read("utils.py").body)
+        if shutil.which("node"):
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "game.js"
+                p.write_text(arena.read("game.js").body, encoding="utf-8")
+                res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

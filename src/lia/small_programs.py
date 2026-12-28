@@ -824,7 +824,7 @@ def generate(raw, q, prior, state, turn):
     ):
         return emit({**former, "lang": language(q, former["lang"])}, state, turn)
     if not re.search(
-        r"\b(?:code|python|py|javascript|js|function|algorithm|program|script|implement|converter)\b",
+        r"\b(?:code|python|py|javascript|js|function|algorithm|program|script|implement|converter|class|dataclass|state machine|pipeline|manager|store)\b",
         q,
     ):
         return
@@ -860,7 +860,11 @@ def generate(raw, q, prior, state, turn):
     if re.search(r"\bage calculator\b", q):
         op = None
     if not op:
-        return extra_program(q, lang, state, turn)
+        if extra := extra_program(q, lang, state, turn):
+            return extra
+        from .code_synth import synthesize_answer
+
+        return synthesize_answer(raw, q, lang, state, turn)
     if re.search(
         r"\b(?:not|no|don't|do not|without|instead of|use recursion|recursively|recursive|first [0-9]+|all primes|series|sequence|diameter|output only the result)\b",
         q,
