@@ -630,7 +630,7 @@ def practical_and_guards(message, q, context, state, turn):
     # 3c. Casual Slovak greetings / slang (never typo-corrected into 'cave'/'cake'/'branco'/'cesko').
     sk_low = normalize(low_msg).strip(" !?.")
     if re.fullmatch(
-        r"(?:caves|cauko|cauky|cau|ahoj|ahooj|ahojte|ahj|nazdar|servus|zdar|hoj|pohoda|v pohode|v poho|kamo pohoda|brasko v poho|brasko|kamo|celkom ujde|ziadny stres|jasnacka|jasne|jasna vec|super|fajn|fajne|fajn napad|dobry napad|super napad|parada|pecka|huste|fakt huste|to je huste|nemas zac|nema zac|vdaka|diky|diky moc|dobre teda|oki|okey|neva|nevadi|dobra praca|dobry vecer|dobru noc|maj sa|uvidime sa|vsetko dobre|co sa deje|ako to ide|nemam naladu)(?:\s+(?:lia|kamo|brasko|bro|ako sa mas|co nove|pohoda|v poho|v pohode|ziadny stres|dakujem|diky|moc))?",
+        r"(?:caves|cauko|cauky|cau|ahoj|ahooj|ahojte|ahj|aho|cu|nazdar|servus|zdar|hoj|pohoda|pohodicka|v pohode|v poho|kamo pohoda|brasko v poho|brasko|kamo|celkom ujde|ziadny stres|jasnacka|jasne|jasne ze|jasna vec|urcite|asi hej|asi nie|super|fajn|fajne|fajn napad|dobry napad|super napad|parada|pecka|huste|fakt huste|to je huste|nemas zac|nema zac|vdaka|diky|diky moc|dobre teda|oki|okey|neva|nevadi|dobra praca|dobry vecer|dobru noc|maj sa|uvidime sa|vsetko dobre|co sa deje|ako to ide|nemam naladu)(?:\s+(?:lia|kamo|brasko|bro|ako sa mas|co nove|pohoda|v poho|v pohode|ziadny stres|dakujem|diky|moc))?",
         sk_low,
     ):
         return Answer(
@@ -639,10 +639,11 @@ def practical_and_guards(message, q, context, state, turn):
             0.96,
         )
     # 3d. Casual EN micro-phrases, slang reactions & spoken fillers.
+    en_low = re.sub(r"\s*\(part\s+\d+\)\s*$", "", low_msg).strip()
     if re.fullmatch(
-        r"(?:idk tbh|idk|tbh|ngl|fr fr|fr|wym(?: by that)?|um yeah.*|wait what was i just saying|alr bet|nah im good|yep|nope|brb|gtg|nvm|kk|bet|say less|on my way|be right back|good night|have a good one|see ya|later|peace|just vibing|sounds good|that was wild|no worries|all good|same here|fair enough|makes sense|for real|my bad|ty sm|tysm|np at all|no problem|np|gotcha|okay cool.*|hey lia can we just chat.*)[!?. ]*"
-        r"|(?:ngl|tbh|lmk|highkey|lowkey|nm|brb|gtg|ty|np)\s+[a-z0-9 ,'.!?-]{1,48}",
-        low_msg,
+        r"(?:idk tbh|idk|tbh|ngl|fr fr|fr|wym(?: by that)?|um yeah.*|wait what was i just saying|alr bet|nah im good|yep|nope|brb|gtg|nvm|kk|bet|say less|on my way|be right back|good night|have a good one|see ya|later|peace|just vibing|sounds good|that was wild|no worries|all good|same here|fair enough|makes sense|for real|my bad|ty sm|tysm|np at all|no problem|np|gotcha|smh.*|ong.*|hy|can u tlk|hey thanks.*|okay cool.*|hey lia can we just chat.*)[!?. ]*"
+        r"|(?:ngl|tbh|lmk|highkey|lowkey|nm|brb|gtg|ty|np|smh|ong)\s+[a-z0-9 ,'.!?-]{1,48}",
+        en_low,
     ):
         return Answer(
             "Got it — tell me what you'd like to do next and we'll jump right in.",
@@ -670,6 +671,16 @@ def practical_and_guards(message, q, context, state, turn):
             fmt = str(int(res)) if res.is_integer() else f"{res:g}"
             return Answer(f"The answer is {fmt}.", "math", 0.96, ("Quick arithmetic.",), fmt)
 
+    # 3f. Honest unknown guard for uncountable/exact global real-time counts.
+    if re.search(
+        r"\b(?:exact (?:number|count) of|how many)\b.*\b(?:hairs on (?:every|all) human|ants alive|grains of sand|drops of water|stars in the (?:entire )?universe|leaves on (?:every|all) tree|blades of grass|snowflakes|atoms in|birds alive|fish in the ocean|insects alive|trees on earth|molecules in)\b",
+        low_msg,
+    ):
+        return Answer(
+            "I don't know — that exact number can't be counted or known precisely.",
+            "unknown",
+            0.95,
+        )
     # 4. Everyday personal good news & activity invitations (never dictionary-lookup 'lia'/'hello'/'wanna').
     if re.search(r"\bi (?:just )?(?:got a new job|got promoted|passed my exam|graduated|got hired|won the match)\b", low_msg):
         return Answer(

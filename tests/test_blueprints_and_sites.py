@@ -288,6 +288,44 @@ class BlueprintAndSiteTests(unittest.TestCase):
         self.assertIsNotNone(js_curry)
         self.assertIn("function curry", js_curry.text)
 
+        self.assertIn("longest_common_prefix", extra_program("longest common prefix", "python", {}, Turn(Effort.AUTO)).text)
+        self.assertIn("localStore", extra_program("local storage wrapper", "javascript", {}, Turn(Effort.AUTO)).text)
+        self.assertIn("copyToClipboard", extra_program("clipboard helper", "javascript", {}, Turn(Effort.AUTO)).text)
+
+    def test_snake_blueprint_and_redundant_pass(self):
+        bp_snake = match_blueprint("build neon snake")
+        self.assertIsNotNone(bp_snake)
+        snake_files = dict(bp_snake.files)
+        self.assertEqual(list(snake_files), ["index.html", "style.css", "game.js", "README.md"])
+        unused_cls, unused_ids = _unused_classes_and_ids(
+            snake_files["style.css"], snake_files["index.html"], snake_files["game.js"]
+        )
+        self.assertEqual(unused_cls, set())
+        self.assertEqual(unused_ids, set())
+        if shutil.which("node"):
+            with tempfile.TemporaryDirectory() as tmp:
+                p = Path(tmp) / "game.js"
+                p.write_text(snake_files["game.js"], encoding="utf-8")
+                res = subprocess.run(["node", "--check", str(p)], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+
+        class _Doc:
+            def __init__(self, body):
+                self.body = body
+
+        class _FakeProject:
+            def __init__(self, mapping):
+                self._files = dict(mapping)
+                self.files = list(mapping)
+
+            def read(self, name):
+                return _Doc(self._files[name])
+
+        proj = _FakeProject({"p.py": "def f():\n    pass\n    return 1\n"})
+        items = scan_improvements(proj)
+        self.assertEqual([(it.path, it.rule) for it in items], [("p.py", "redundant_pass")])
+        self.assertNotIn("pass", items[0].after)
+
 
 if __name__ == "__main__":
     unittest.main()

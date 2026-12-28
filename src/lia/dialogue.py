@@ -78,7 +78,7 @@ class Recipe:
 
 
 def coding(q, previous):
-    if re.search(r"\b(rust|java|javascript|typescript|ruby|golang|php|csharp)\b|c\+\+|c#", q):
+    if re.search(r"\b(rust|java|typescript|ruby|golang|php|csharp)\b|c\+\+|c#", q):
         if re.search(r"\b(write|build|generate|implement|code)\b", q):
             return ("My built-in code generator targets Python. Would a Python prototype "
                     "help, or should we sketch the steps for your target language?", None)

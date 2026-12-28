@@ -11,7 +11,7 @@ from .language import normalize
 from .deliberation import Answer
 
 LEAD = re.compile(
-    r"^(?:(?:hey+|hi+|heyo|hello+|yo+|hiya|sup|ok(?:ay)?|so|bro|dude|mate|there|lia|cofriend|ahoj|cau|nazdar|prosim|pls|plz|please|quick(?:ly)?|fast|real quick|can (?:you|u|ya)|could (?:you|u|ya)|would (?:you|u|ya)|would you mind|i need you to|i'd like you to|can we|could we|can ya|will (?:you|u))[,\s.!:?-]+){1,12}"
+    r"^(?:(?:hey+|hi+|heyo|hello+|yo+|hiya|sup|ok(?:ay)?|so|bro|dude|mate|there|lia|cofriend|ahoj|cau|nazdar|prosim|pls|plz|please|quick(?:ly)?|fast|real quick|gonna need (?:you|u) to|i'm gonna need (?:you|u) to|i am gonna need (?:you|u) to|wanna|help me|can (?:you|u|ya)|could (?:you|u|ya)|would (?:you|u|ya)|would you mind|i need you to|i'd like you to|can we|could we|can ya|will (?:you|u))[,\s.!:?-]+){1,14}"
 )
 SPELLING = {
     "webiste": "website",
@@ -67,7 +67,7 @@ SPELLING = {
 SPELL_PATTERN = re.compile(r"\b(?:" + "|".join(map(re.escape, SPELLING)) + r")\b")
 DENY = r"\b(?:do not|don't|never|not asking you to|no need to|don t) (?:write|make|build|code|generate|give|send|design|develop|create)|\b(?:no (?:more )?code|without (?:writing )?(?:any )?code|no (?:code|coding) (?:yet|please)|explain only)\b"
 HINT = re.compile(
-    r"\b(?:html5?|js|javascript|css|flask|python|py|code|kod|coding|program(?:ming)?|web(?:\s*(?:site|page|app))?|site|home ?page|landing ?page|portfolio|blog|dashboard|form|navbar|hero|gallery|faq|resume|quiz|flashcards|stopwatch|timer|tracker|converter|picker|login|signup|menu|pricing|webovu?|webstranku|stranku|sql(?:ite)?|function|nodejs|node\.js|php|rust|java|ruby|csharp|typescript|api|loop|a script|script|database|server|debounce|throttle|clone|shuffle|flatten|emitter|slugify|fizzbuzz|cipher|roman|anagram|scraper|organizer|parser|sort|binary search|fortnite|battle ?royale|arena|shooter|cpp|golang|ui|card|sidebar|navigation|kanban|board|player|modal|accordion|carousel|tabs)\b|\bc\+\+|\bc(?=\s+(?:code|program|function|script|starter))"
+    r"\b(?:html5?|js|javascript|css|flask|python|py|code|kod|coding|program(?:ming)?|web(?:\s*(?:site|page|app))?|site|page|home ?page|landing ?page|portfolio|blog|dashboard|form|navbar|hero|gallery|faq|resume|quiz|flashcards|stopwatch|timer|tracker|converter|picker|login|signup|menu|pricing|webovu?|webstranku|stranku|sql(?:ite)?|function|nodejs|node\.js|php|rust|java|ruby|csharp|typescript|api|loop|a script|script|database|server|debounce|throttle|clone|shuffle|flatten|emitter|slugify|fizzbuzz|cipher|roman|anagram|scraper|organizer|parser|sort|binary search|fortnite|battle ?royale|arena|shooter|snake|cpp|golang|ui|card|sidebar|navigation|kanban|board|player|modal|accordion|carousel|tabs|testimonials|product)\b|\bc\+\+|\bc(?=\s+(?:code|program|function|script|starter))"
 )
 
 

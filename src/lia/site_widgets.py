@@ -428,6 +428,91 @@ WIDGETS = {
   find("[data-restart]").onclick = reset;
   reset();""",
     ),
+    "snake": (
+        "Neon Snake 2D",
+        """<p>Classic playable 2D HTML5 Canvas Snake. Use WASD or Arrow keys to steer, collect energy orbs, and beat your best score.</p>
+      <div class="arena">
+        <div class="hud" aria-live="polite">
+          <span data-score>Score 0</span>
+          <span data-best>Best 0</span>
+          <button type="button" data-restart>Restart</button>
+        </div>
+        <canvas width="480" height="360" aria-label="Neon Snake 2D"></canvas>
+        <output class="status" aria-live="polite">Press an arrow key or WASD to move.</output>
+      </div>""",
+        """const canvas = find("canvas"), ctx = canvas.getContext("2d");
+  const SIZE = 20, COLS = canvas.width / SIZE, ROWS = canvas.height / SIZE;
+  const scoreEl = find("[data-score]"), bestEl = find("[data-best]"), out = find(".status");
+  let snake, dir, nextDir, food, score, best = 0, alive, timer = null;
+
+  function placeFood() {
+    while (true) {
+      const f = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
+      if (!snake.some(s => s.x === f.x && s.y === f.y)) return f;
+    }
+  }
+
+  function draw() {
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(food.x * SIZE + 2, food.y * SIZE + 2, SIZE - 4, SIZE - 4);
+    snake.forEach((seg, i) => {
+      ctx.fillStyle = i === 0 ? "#4ade80" : "#22c55e";
+      ctx.fillRect(seg.x * SIZE + 1, seg.y * SIZE + 1, SIZE - 2, SIZE - 2);
+    });
+  }
+
+  function step() {
+    if (!alive) return;
+    dir = nextDir;
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+    if (head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS || snake.some(s => s.x === head.x && s.y === head.y)) {
+      alive = false;
+      clearInterval(timer);
+      timer = null;
+      out.value = "Game over! Score " + score + ". Click Restart.";
+      return;
+    }
+    snake.unshift(head);
+    if (head.x === food.x && head.y === food.y) {
+      score += 1;
+      best = Math.max(best, score);
+      scoreEl.textContent = "Score " + score;
+      bestEl.textContent = "Best " + best;
+      food = placeFood();
+    } else {
+      snake.pop();
+    }
+    draw();
+  }
+
+  function reset() {
+    if (timer) clearInterval(timer);
+    snake = [{ x: 10, y: 9 }, { x: 9, y: 9 }, { x: 8, y: 9 }];
+    dir = { x: 1, y: 0 };
+    nextDir = { x: 1, y: 0 };
+    food = placeFood();
+    score = 0;
+    alive = true;
+    scoreEl.textContent = "Score 0";
+    bestEl.textContent = "Best " + best;
+    out.value = "Press an arrow key or WASD to move.";
+    draw();
+    timer = setInterval(step, 120);
+  }
+
+  window.addEventListener("keydown", e => {
+    const k = e.key.toLowerCase();
+    const map = { arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1], arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] };
+    if (!map[k]) return;
+    if (k.startsWith("arrow")) e.preventDefault();
+    const [dx, dy] = map[k];
+    if (dx !== -dir.x || dy !== -dir.y) nextDir = { x: dx, y: dy };
+  });
+  find("[data-restart]").onclick = reset;
+  reset();""",
+    ),
 }
 
 

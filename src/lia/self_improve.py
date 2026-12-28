@@ -182,6 +182,28 @@ def _remove_unused_imports(source: str, path: str, tree: ast.Module) -> tuple[st
     return after, f"Remove unused top-level import(s): {summary}."
 
 
+def _remove_redundant_pass(source: str, tree: ast.Module) -> tuple[str, str] | None:
+    lines = source.splitlines()
+    to_remove: list[int] = []
+    for node in ast.walk(tree):
+        for attr in ("body", "orelse", "finalbody"):
+            suite = getattr(node, attr, None)
+            if isinstance(suite, list) and len(suite) > 1:
+                for stmt in suite:
+                    if isinstance(stmt, ast.Pass) and stmt.lineno == stmt.end_lineno:
+                        if "# noqa" not in lines[stmt.lineno - 1]:
+                            to_remove.append(stmt.lineno)
+    if not to_remove:
+        return None
+    after = _remove_lines(source, set(to_remove))
+    try:
+        ast.parse(after)
+    except SyntaxError:
+        return None
+    lines_str = ", ".join(str(n) for n in sorted(set(to_remove))[:5])
+    return after, f"Remove redundant `pass` statement(s) at line(s): {lines_str}."
+
+
 def _check_file(path: str, body: str, rejected: set[tuple[str, str]]) -> list[Improvement]:
     found: list[Improvement] = []
     if _is_protected(path) or not path.endswith(".py"):
@@ -247,6 +269,20 @@ def _check_file(path: str, body: str, rejected: set[tuple[str, str]]) -> list[Im
                 Improvement(
                     path=path,
                     rule="unused_import",
+                    summary=note,
+                    before=body,
+                    after=after,
+                )
+            )
+
+    if (path, "redundant_pass") not in rejected:
+        res = _remove_redundant_pass(body, tree)
+        if res is not None:
+            after, note = res
+            found.append(
+                Improvement(
+                    path=path,
+                    rule="redundant_pass",
                     summary=note,
                     before=body,
                     after=after,

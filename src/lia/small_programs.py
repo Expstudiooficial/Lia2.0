@@ -543,6 +543,70 @@ def cached_compute(x):
     if size <= 0:
         raise ValueError("size must be positive")
     return [items[i:i + size] for i in range(0, len(items), size)]''', "Splits a sequence into fixed-size chunks."),
+        (r"\bage calculator\b", "calculate_age", '''from datetime import date
+
+def calculate_age(birth_year, birth_month, birth_day, today=None):
+    ref = today or date.today()
+    years = ref.year - birth_year
+    if (ref.month, ref.day) < (birth_month, birth_day):
+        years -= 1
+    return years''', "Calculates exact age in full years from a birth date."),
+        (r"\bpassword generator\b|\brandom password\b", "generate_password", '''import secrets
+import string
+
+def generate_password(length=16):
+    alphabet = string.ascii_letters + string.digits + "!@#$%^&*-_"
+    return "".join(secrets.choice(alphabet) for _ in range(max(8, int(length))))''', "Generates a cryptographically random password using `secrets`."),
+        (r"\blongest common prefix\b", "longest_common_prefix", '''def longest_common_prefix(words):
+    if not words:
+        return ""
+    prefix = words[0]
+    for word in words[1:]:
+        while not word.startswith(prefix):
+            prefix = prefix[:-1]
+            if not prefix:
+                return ""
+    return prefix''', "Finds the longest shared prefix across a list of strings."),
+        (r"\bword frequency\b", "word_frequency", '''from collections import Counter
+import re
+
+def word_frequency(text):
+    return dict(Counter(re.findall(r"[a-zA-Z0-9']+", text.lower())))''', "Counts case-insensitive word occurrences using `Counter`."),
+        (r"\bcsv parser\b|\bparse csv\b", "parse_csv", '''import csv
+import io
+
+def parse_csv(text):
+    return list(csv.DictReader(io.StringIO(text)))''', "Parses CSV text into a list of dictionaries using `csv.DictReader`."),
+        (r"\brate limiter\b", "RateLimiter", '''import time
+
+class RateLimiter:
+    def __init__(self, max_calls, window_s=60.0):
+        self.max_calls = max_calls
+        self.window_s = window_s
+        self.calls = []
+
+    def allow(self):
+        now = time.monotonic()
+        self.calls = [t for t in self.calls if now - t < self.window_s]
+        if len(self.calls) >= self.max_calls:
+            return False
+        self.calls.append(now)
+        return True''', "Sliding-window rate limiter using `time.monotonic()`."),
+        (r"\bretry\b", "retry", '''import time
+
+def retry(fn, attempts=3, delay=0.25):
+    for i in range(attempts):
+        try:
+            return fn()
+        except Exception:
+            if i == attempts - 1:
+                raise
+            time.sleep(delay)''', "Retries a callable with a short fixed delay between attempts."),
+        (r"\burl validator\b|\bvalid url\b", "is_valid_url", '''from urllib.parse import urlparse
+
+def is_valid_url(value):
+    parsed = urlparse(value.strip())
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)''', "Validates basic `http`/`https` URLs using `urllib.parse`."),
     ]
     js_map = [
         (r"\bdebounce\b", "debounce", '''function debounce(fn, delay = 300) {
@@ -677,6 +741,58 @@ def cached_compute(x):
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }''', "Splits an array into fixed-size chunks."),
+        (r"\bpub[ -]?sub\b|\bevent bus\b", "createPubSub", '''function createPubSub() {
+  const topics = new Map();
+  return {
+    subscribe(topic, handler) {
+      if (!topics.has(topic)) topics.set(topic, new Set());
+      topics.get(topic).add(handler);
+      return () => topics.get(topic)?.delete(handler);
+    },
+    publish(topic, payload) {
+      topics.get(topic)?.forEach(handler => handler(payload));
+    },
+  };
+}''', "Lightweight publish/subscribe event bus backed by `Map` and `Set`."),
+        (r"\bquery string\b|\burl params?\b", "parseQuery", '''function parseQuery(qs) {
+  return Object.fromEntries(new URLSearchParams(qs));
+}''', "Parses a URL query string into a plain key-value object."),
+        (r"\blocal ?storage\b", "localStore", '''const localStore = {
+  get: (key, fallback = null) => {
+    try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+    catch { return fallback; }
+  },
+  set: (key, value) => { localStorage.setItem(key, JSON.stringify(value)); },
+  remove: key => { localStorage.removeItem(key); },
+};''', "JSON-safe `localStorage` wrapper with fallback support."),
+        (r"\bsession ?storage\b", "sessionStore", '''const sessionStore = {
+  get: (key, fallback = null) => {
+    try { const v = sessionStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+    catch { return fallback; }
+  },
+  set: (key, value) => { sessionStorage.setItem(key, JSON.stringify(value)); },
+  remove: key => { sessionStorage.removeItem(key); },
+};''', "JSON-safe `sessionStorage` wrapper with fallback support."),
+        (r"\bclipboard\b", "copyToClipboard", '''async function copyToClipboard(text) {
+  if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+  await navigator.clipboard.writeText(text);
+}''', "Copies text to the clipboard using the async Clipboard API."),
+        (r"\bcsv parser\b|\bparse csv\b", "parseCsv", '''function parseCsv(text) {
+  const [header, ...rows] = text.trim().split(/\\r?\\n/).map(line => line.split(","));
+  return rows.map(r => Object.fromEntries(header.map((h, i) => [h.trim(), (r[i] ?? "").trim()])));
+}''', "Simple CSV-to-object-array parser for non-quoted fields."),
+        (r"\bretry\b", "retry", '''async function retry(fn, attempts = 3, delayMs = 250) {
+  for (let i = 0; i < attempts; i++) {
+    try { return await fn(); }
+    catch (err) {
+      if (i === attempts - 1) throw err;
+      await new Promise(r => setTimeout(r, delayMs));
+    }
+  }
+}''', "Retries an async function up to `attempts` times."),
+        (r"\bformat date\b", "formatDate", '''function formatDate(date = new Date(), locale = "en-US") {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(date);
+}''', "Formats a Date with `Intl.DateTimeFormat`."),
     ]
     table = py_map if lang == "python" else js_map
     for pat, name, code, detail in table:
@@ -700,7 +816,7 @@ def generate(raw, q, prior, state, turn):
     ):
         return emit({**former, "lang": language(q, former["lang"])}, state, turn)
     if not re.search(
-        r"\b(?:code|python|py|javascript|js|function|algorithm|program|script|implement)\b",
+        r"\b(?:code|python|py|javascript|js|function|algorithm|program|script|implement|converter)\b",
         q,
     ):
         return

@@ -7,7 +7,7 @@ from .deliberation import Answer
 from .site_pages import build, COLORS
 from .site_widgets import WIDGETS
 
-SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal)"
+SITE = r"(?:web\s*(?:site|page|app(?:lication)?)|site|home ?page|landing ?page|portfolio|html|web|webovu? stranku|stranku|webstranku|blog|page|ui|card|form|dashboard|game|timer|stopwatch|tracker|picker|converter|navbar|hero(?: section)?|gallery|resume|faq|quiz|flashcards|menu|pricing|fortnite(?: clone)?|battle ?royale|arena(?: game| shooter)?|2d shooter|shooter(?: game)?|snake(?: game)?|neon snake|sidebar(?: navigation)?|navigation|kanban(?: board)?|board|player(?: ui)?|accordion|carousel|tabs|modal)"
 ACTIONS = r"(?:code|write|make|build|put together|design|develop|create|generate|give|show|gimme|implement|program|draft|craft|spin up|napis|urob|sprav|vytvor|nakoduj|naprogramuj)"
 SECTIONS = {
     "wordcount": r"(?:word|character) (?:counter|count)",
@@ -21,6 +21,9 @@ SECTIONS = {
     "clock": r"(?:digital |live )?clock",
     "guess": r"number guessing game|guess (?:the |a )?number(?: game)?",
     "arena": r"fortnite|battle ?royale|arena (?:game|shooter)|2d shooter|shooter game|survival arena",
+    "snake": r"snake(?: game)?|neon snake",
+    "testimonials": r"testimonials?|reviews?",
+    "center": r"center(?:ed)?(?: the layout| layout)?",
     "contact": r"contact(?: section| info)?|get in touch|kontakt",
     "about": r"about(?: us| me| section)?|o nas",
     "menu": r"(?:price |food )?menu",
