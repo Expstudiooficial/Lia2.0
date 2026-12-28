@@ -619,4 +619,16 @@ def match_blueprint(prompt: str) -> Blueprint | None:
         q,
     ):
         return _webapp_blueprint()
+    from .app_compiler import compile_app, parse_app_spec
+
+    spec = parse_app_spec(prompt)
+    if spec is not None:
+        compiled = compile_app(spec)
+        return Blueprint(
+            title=compiled.spec.title,
+            kind="compiled_app",
+            summary=compiled.summary,
+            tasks=compiled.tasks,
+            files=compiled.files,
+        )
     return None

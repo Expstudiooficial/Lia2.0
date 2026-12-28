@@ -15,6 +15,7 @@ import flet as ft
 from .project_space import ProjectSpace, inspect_file, redact, SENSITIVE
 from .project_actions import ACTIONS, Runner, plan
 from .project_blueprints import match_blueprint, format_checklist
+from .project_history import ProjectHistory
 from .project_upgrades import plan_upgrade, unsupported_upgrade_hint
 from .self_improve import PersistentSession
 from .shell_ui import icon
@@ -169,6 +170,7 @@ class CodePanel:
         self.cancel = threading.Event()
         self.pending = False
         self.results = {}
+        self.rev_history = ProjectHistory()
         self.persistent = None
         self.folded = False
         self.viewing = True
@@ -422,6 +424,7 @@ class CodePanel:
         self.buffers.clear()
         self.original.clear()
         self.results.clear()
+        self.rev_history = ProjectHistory()
         self.back.clear()
         self.forward.clear()
         self.access = "ask"
@@ -1636,6 +1639,8 @@ def project_request(shell, message):
         "improve this project",
     )
     persistent_stop = verb in ("stop persistent", "stop self improve", "stop self-improve")
+    show_history = verb in ("project history", "show history", "revision history", "history")
+    selective_undo_req = bool(re.match(r"^(?:undo|revert)\b", verb)) and bool(project)
     blueprint = match_blueprint(q)
     upgrade = plan_upgrade(project, q, active_file=panel.active) if project else None
     upgrade_hint = None if upgrade else (unsupported_upgrade_hint(project, q) if project else None)
@@ -1649,6 +1654,8 @@ def project_request(shell, message):
         or blueprint
         or upgrade
         or upgrade_hint
+        or show_history
+        or selective_undo_req
         or persistent_start
         or persistent_stop
         or explicit
@@ -1768,12 +1775,48 @@ def project_request(shell, message):
                     + ", ".join(c.name for c in proposal.edits)
                     + ") in the editor. No files changed yet."
                 )
+        elif show_history:
+            post(panel.rev_history.format_log())
+        elif selective_undo_req:
+            cur_files = {
+                name: project.read(name).body
+                for name in list(project.files)[:120]
+            }
+            res = panel.rev_history.selective_undo(cur_files, q)
+            if res is None:
+                post("No matching revision found to undo. Use `project history` to inspect revisions.")
+            else:
+                rev, rev_edits = res
+                edits = [
+                    (project.read(name), content, note)
+                    for name, content, note in rev_edits
+                ]
+                proposal = project.propose(edits)
+
+                def followup_undo(body):
+                    if panel.access != "ask":
+                        post(f"Selectively undid revision #{rev.rev_id} ({rev.label}).\n\n{body}")
+                    elif panel.current() and panel.project is project:
+                        msg = redact(body)
+                        mid = a.engine.memory.add_message(chat, "lia", msg)
+                        a._add_bubble("lia", msg, time.time(), message_id=mid)
+
+                shell.code_view(True)
+                if not panel.confirm(proposal, report=followup_undo):
+                    post(
+                        f"Review selective undo of revision #{rev.rev_id} ({rev.label}) in the editor. No files changed yet."
+                    )
         elif upgrade:
             if panel.dirty():
                 raise ValueError(
                     "Review unsaved buffers in the editor before applying an upgrade."
                 )
             panel.show_tasks(upgrade.title, upgrade.tasks)
+            before_map = {
+                name: (project.read(name).body if name in project.files else None)
+                for name, _, _ in upgrade.edits
+            }
+            after_map = {name: content for name, content, _ in upgrade.edits}
             edits = [
                 (
                     project.read(name, new=name not in project.files),
@@ -1788,6 +1831,7 @@ def project_request(shell, message):
             )
 
             def followup(body):
+                panel.rev_history.record(upgrade.title, before_map, after_map)
                 if panel.access != "ask":
                     post(f"{upgrade.summary}\n\n{checklist}\n\n{body}")
                 elif panel.current() and panel.project is project:

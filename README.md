@@ -4,7 +4,16 @@ LIA is Expstudio’s experimental PI engine built around **NTOC (No Training, On
 
 This GPLv3 release contains the engine, a terminal client, 383 starter templates, 1,924,123 offline reference entries, and seed knowledge. The [Cofriend interface and full template packs](cofriend/) are public in this repository and built separately from the starter wheel.
 
-[Download LIA 2.0.0-alpha.42](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.42) · [Cofriend 1.20.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+[Download LIA 2.0.0-alpha.43](https://github.com/Expstudiooficial/Lia2.0/releases/tag/lia-v2.0.0-alpha.43) · [Cofriend 1.21.0 Downloads](#cofriend-app-downloads) · [NTOC & PI Specification](NTOC.md)
+
+## Alpha 43 and Cofriend 1.21.0
+
+Alpha 43 / Cofriend 1.21.0 delivers 3 reusable NTOC architectural systems (zero placeholders, zero pretrained models):
+
+- **General Spec-to-Application Compiler (`src/lia/app_compiler.py`):** compiles natural-language requests via a typed `AppSpec` IR into runnable 6-file offline web apps (`core.js`, `app.js`, `index.html`, `style.css`, `test_core.js`, `README.md`) with CRUD, search/filter, category budgets, inline SVG bar charts, prerequisite dependency blocking, CSV import/export, JSON backup, `localStorage`, and Undo/Redo.
+- **Versioned History & Selective Undo (`src/lia/project_history.py`):** wired into Cofriend Code (`project history`, `undo <topic>`, `revert <topic>`) to revert targeted edits while preserving unrelated later edits.
+- **AST Codebase Analysis & Bounded Autonomous Debug Loop (`src/lia/debug_loop.py`):** analyzes Python codebases with `ast`, runs `unittest`, applies checkpointed repairs with rollback on failure, and re-verifies.
+- **Executable Challenge A–E Benchmark (`tests/test_generalization_benchmark.py`):** Expense Tracker (A), Project Management Tool (B), Game + Selective Undo (C), Existing-Project Modification + Autonomous Debug Loop (D), Novel Algorithm (E), and unseen Workout Log — all executed via Node.js and Python `unittest`.
 
 ## Alpha 42 and Cofriend 1.20.0
 

@@ -378,7 +378,7 @@ def _parse_pipeline_steps(spec: str) -> list[tuple[str, object]]:
             steps.append(("upper", None))
         elif re.search(r"\b(?:trim|strip)\b", s):
             steps.append(("trim", None))
-        elif re.search(r"\b(?:dedup(?:licate)?|unique|distinct)\b", s):
+        elif re.search(r"\b(?:dedup(?:licates?)?|unique|distinct)\b", s):
             steps.append(("unique", None))
         elif re.search(r"\b(?:sort(?:s|ed|ing)?\s+desc(?:ending)?|reverse\s+sort)\b", s):
             steps.append(("sort_desc", None))
@@ -392,7 +392,7 @@ def _parse_pipeline_steps(spec: str) -> list[tuple[str, object]]:
             steps.append(("last", int(m.group(1))))
         elif re.search(r"\b(?:sum(?:s|med|ming)?|total)\b", s):
             steps.append(("sum", None))
-        elif re.search(r"\b(?:average|mean|avg)\b", s):
+        elif re.search(r"\b(?:averages?|mean|avg)\b", s):
             steps.append(("avg", None))
         elif re.search(r"\bcount\b", s):
             steps.append(("count", None))
